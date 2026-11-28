@@ -1,0 +1,162 @@
+import { getDb } from '../db/connect.js';
+import { generateConfirmationCode } from '../includes/helpers.js';
+import {
+    createBooking as createNewBooking,
+    getAllBookings as findAllBookings,
+    getBookingById,
+    getBookingsByPassengerEmail,
+    updateBooking as updateBookingById,
+    deleteBooking as deleteBookingById
+} from '../models/bookings.js';
+
+const TICKET_CLASSES = ['standard', 'premium', 'first'];
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+const isAdmin = (req) => req.user?.role === 'admin';
+
+// A user may manage a booking when they are an admin
+// or when their email matches one of the passengers.
+const canManageBooking = (req, booking) => {
+    if (isAdmin(req)) return true;
+    const userEmail = req.user?.email?.toLowerCase();
+    if (!userEmail) return false;
+    return booking.passengers.some(
+        (passenger) => passenger.email?.toLowerCase() === userEmail
+    );
+};
+
+/**
+ * GET /api/bookings
+ * Admins get every booking. Other signed-in users only get
+ * bookings where their email matches a passenger.
+ */
+export async function getAllBookings(req, res) {
+    try {
+        const bookings = isAdmin(req)
+            ? await findAllBookings()
+            : await getBookingsByPassengerEmail(req.user.email);
+        return res.status(200).json(bookings);
+    } catch (error) {
+        console.error('Error fetching bookings:', error);
+        return res.status(500).json({ error: 'Failed to fetch bookings' });
+    }
+}
+
+/**
+ * PUT /api/bookings/:id
+ * Only ticketClass and selectedDay can be changed.
+ */
+export async function updateBookingApi(req, res) {
+    try {
+        const updates = {};
+        const { ticketClass, selectedDay } = req.body ?? {};
+
+        if (ticketClass !== undefined) {
+            if (typeof ticketClass !== 'string' || !TICKET_CLASSES.includes(ticketClass.toLowerCase())) {
+                return res.status(400).json({ error: `ticketClass must be one of: ${TICKET_CLASSES.join(', ')}` });
+            }
+            updates.ticketClass = ticketClass.toLowerCase();
+        }
+
+        if (selectedDay !== undefined) {
+            if (typeof selectedDay !== 'string' || !DAYS.includes(selectedDay.toLowerCase())) {
+                return res.status(400).json({ error: 'selectedDay must be a day of the week' });
+            }
+            updates.selectedDay = selectedDay.toLowerCase();
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({ error: 'Provide ticketClass and/or selectedDay to update' });
+        }
+
+        const booking = await getBookingById(req.params.id);
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found' });
+        }
+
+        if (!canManageBooking(req, booking)) {
+            return res.status(403).json({ error: 'You can only update your own bookings' });
+        }
+
+        const updated = await updateBookingById(req.params.id, updates);
+        return res.status(200).json(updated);
+    } catch (error) {
+        console.error('Error updating booking:', error);
+        return res.status(500).json({ error: 'Failed to update booking' });
+    }
+}
+
+/**
+ * DELETE /api/bookings/:id
+ */
+export async function deleteBookingApi(req, res) {
+    try {
+        const booking = await getBookingById(req.params.id);
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found' });
+        }
+
+        if (!canManageBooking(req, booking)) {
+            return res.status(403).json({ error: 'You can only delete your own bookings' });
+        }
+
+        await deleteBookingById(req.params.id);
+        return res.status(200).json({ message: 'Booking deleted', id: req.params.id });
+    } catch (error) {
+        console.error('Error deleting booking:', error);
+        return res.status(500).json({ error: 'Failed to delete booking' });
+    }
+}
+
+export async function processBookingRequest(req, res) {
+    try {
+        const bookingData = {
+            id: generateConfirmationCode(),
+            ...req.body
+        };
+        const booking = await createNewBooking(bookingData);
+
+        return res.redirect(`/trips/confirmation/${booking.id}`);
+    } catch (error) {
+        console.error('Error processing booking request:', error);
+        return res.status(500).json({ error: 'Failed to process booking request' });
+    }
+}
+
+export async function bookingPage(req, res) {
+    const { scheduleId } = req.params;
+
+    const db = getDb();
+    
+    // Future refactor after Trips/Schedules model functions exist
+    // const schedule = await getScheduleById(scheduleId);
+
+    const schedule = await db.collection('schedules')
+        .findOne({ id: Number(scheduleId) });
+    
+    // Future refactor after Trips/Schedules model functions exist
+    // const trip = await getTripById(schedule.tripId);
+    
+    const trip = await db.collection('trips')
+        .findOne({ id: schedule.tripId });
+    const ticketClasses = await db.collection('ticketClasses').find({}).toArray();
+    const ticketOptions = ticketClasses.map((ticketClass) => ({
+        class: ticketClass.class,
+        name: ticketClass.name,
+        price: trip.distance * ticketClass.pricePerKm,
+        amenities: ticketClass.amenities,
+        description: ticketClass.description
+    }));
+
+    res.render('trips/book', {
+        title: 'Book Trip',
+        schedule,
+        ticketOptions
+    });
+}
+
+export function bookingsAdminPage(req, res) {
+    res.render('bookings', {
+        title: 'Bookings Admin',
+    });
+}

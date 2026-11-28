@@ -114,6 +114,7 @@ export const login = async (req, res, next) => {
     req.session.user = {
       id: user._id.toString(),
       displayName: user.displayName,
+      email: user.email,
       role: user.role?.name || "customer",
     };
 
