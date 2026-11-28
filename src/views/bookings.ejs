@@ -1,19 +1,55 @@
 <%- include('./partials/header') %>
 
     <h1>Bookings Admin</h1>
+    <p>
+        <% if (user && user.role === 'admin') { %>
+            You are an admin, so you can see and manage all bookings.
+        <% } else { %>
+            You can see and manage the bookings where you are a passenger.
+        <% } %>
+    </p>
+
+    <p id="bookings-message" role="status"></p>
 
     <div id="bookings-list"></div>
 
     <template id="booking-card-template">
-        <article class="booking-card">
+        <article class="booking-card" data-booking-id="">
             <h2 data-field="booking-id"></h2>
             <p data-field="trip-id"></p>
             <p data-field="schedule-id"></p>
             <p data-field="ticket-class"></p>
             <p data-field="selected-day"></p>
             <p data-field="passenger-count"></p>
+            <button type="button" data-action="edit">Edit</button>
+            <button type="button" data-action="delete">Delete</button>
         </article>
     </template>
 
+    <template id="booking-edit-template">
+        <form class="booking-edit-form" data-booking-id="">
+            <h2 data-field="booking-id"></h2>
+            <label>Ticket class
+                <select name="ticketClass" required>
+                    <option value="standard">Standard</option>
+                    <option value="premium">Premium</option>
+                    <option value="first">First</option>
+                </select>
+            </label>
+            <label>Day
+                <select name="selectedDay" required>
+                    <option value="monday">Monday</option>
+                    <option value="tuesday">Tuesday</option>
+                    <option value="wednesday">Wednesday</option>
+                    <option value="thursday">Thursday</option>
+                    <option value="friday">Friday</option>
+                    <option value="saturday">Saturday</option>
+                    <option value="sunday">Sunday</option>
+                </select>
+            </label>
+            <button type="submit">Save</button>
+            <button type="button" data-action="cancel">Cancel</button>
+        </form>
+    </template>
 
 <%- include('./partials/footer') %>

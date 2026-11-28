@@ -90,53 +90,144 @@ const hookTrainsCatalog = async () => {
 
 const hookBookingsCatalog = async () => {
     const listEl = document.getElementById('bookings-list');
-    const templateEl = document.getElementById('booking-card-template');
+    const messageEl = document.getElementById('bookings-message');
+    const cardTemplate = document.getElementById('booking-card-template');
+    const editTemplate = document.getElementById('booking-edit-template');
 
-    if (!listEl || !templateEl) {
+    if (!listEl || !cardTemplate || !editTemplate) {
         return;
     }
 
-    try {
+    let bookingsById = new Map();
+
+    const showMessage = (text) => {
+        if (messageEl) messageEl.textContent = text;
+    };
+
+    // Read the JSON error from a failed response, or return a fallback message.
+    const readError = async (response, fallback) => {
+        try {
+            const data = await response.json();
+            return data.error || fallback;
+        } catch {
+            return fallback;
+        }
+    };
+
+    const renderBookings = () => {
+        const fragment = document.createDocumentFragment();
+
+        if (bookingsById.size === 0) {
+            const empty = document.createElement('p');
+            empty.textContent = 'No bookings found.';
+            fragment.appendChild(empty);
+        }
+
+        for (const booking of bookingsById.values()) {
+            const card = cardTemplate.content.cloneNode(true);
+            card.querySelector('[data-booking-id]').dataset.bookingId = booking.id;
+            card.querySelector('[data-field="booking-id"]').textContent = booking.id;
+            card.querySelector('[data-field="trip-id"]').textContent = `Trip: ${booking.tripId}`;
+            card.querySelector('[data-field="schedule-id"]').textContent = `Schedule: ${booking.scheduleId}`;
+            card.querySelector('[data-field="ticket-class"]').textContent = `Class: ${booking.ticketClass}`;
+            card.querySelector('[data-field="selected-day"]').textContent = `Day: ${booking.selectedDay}`;
+            card.querySelector('[data-field="passenger-count"]').textContent =
+                `Passengers: ${booking.passengers?.length ?? 0}`;
+            fragment.appendChild(card);
+        }
+
+        listEl.replaceChildren(fragment);
+    };
+
+    const loadBookings = async () => {
         const response = await fetch('/api/bookings');
 
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return;
+        }
         if (!response.ok) {
-            throw new Error(
-                `Failed to load bookings (${response.status})`
-            );
+            throw new Error(`Failed to load bookings (${response.status})`);
         }
 
         const bookings = await response.json();
+        bookingsById = new Map(bookings.map((booking) => [booking.id, booking]));
+        renderBookings();
+    };
 
-        const fragment = document.createDocumentFragment();
+    const saveBooking = async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const body = Object.fromEntries(new FormData(form));
 
-        bookings.forEach((booking) => {
-            const card = templateEl.content.cloneNode(true);
-
-            card.querySelector('[data-field="booking-id"]')
-                .textContent = booking.id;
-
-            card.querySelector('[data-field="trip-id"]')
-                .textContent = `Trip: ${booking.tripId}`;
-
-            card.querySelector('[data-field="schedule-id"]')
-                .textContent = `Schedule: ${booking.scheduleId}`;
-
-            card.querySelector('[data-field="ticket-class"]')
-                .textContent = `Class: ${booking.ticketClass}`;
-
-            card.querySelector('[data-field="selected-day"]')
-                .textContent = `Date: ${booking.selectedDay}`;
-
-            card.querySelector('[data-field="passenger-count"]')
-                .textContent = `Passengers: ${booking.passengers.length}`;
-
-            fragment.appendChild(card);
+        const response = await fetch(`/api/bookings/${encodeURIComponent(form.dataset.bookingId)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
         });
 
-        listEl.replaceChildren(fragment);
+        if (!response.ok) {
+            showMessage(await readError(response, 'The booking could not be updated.'));
+            return;
+        }
+
+        const updated = await response.json();
+        bookingsById.set(updated.id, updated);
+        renderBookings();
+        showMessage(`Booking ${updated.id} was updated.`);
+    };
+
+    const showEditor = (card, booking) => {
+        const editor = editTemplate.content.cloneNode(true);
+        const form = editor.querySelector('form');
+        form.dataset.bookingId = booking.id;
+        form.querySelector('[data-field="booking-id"]').textContent = `Edit ${booking.id}`;
+        form.elements.ticketClass.value = booking.ticketClass?.toLowerCase();
+        form.elements.selectedDay.value = booking.selectedDay?.toLowerCase();
+        form.addEventListener('submit', saveBooking);
+        card.replaceWith(editor);
+        form.elements.ticketClass.focus();
+    };
+
+    const deleteBooking = async (booking) => {
+        if (!window.confirm(`Delete booking ${booking.id}?`)) return;
+
+        const response = await fetch(`/api/bookings/${encodeURIComponent(booking.id)}`, {
+            method: 'DELETE'
+        });
+
+        if (!response.ok) {
+            showMessage(await readError(response, 'The booking could not be deleted.'));
+            return;
+        }
+
+        bookingsById.delete(booking.id);
+        renderBookings();
+        showMessage(`Booking ${booking.id} was deleted.`);
+    };
+
+    // One listener for every button in the list (event delegation).
+    listEl.addEventListener('click', async (event) => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+
+        const card = button.closest('[data-booking-id]');
+        const booking = bookingsById.get(card?.dataset.bookingId);
+
+        if (button.dataset.action === 'cancel') renderBookings();
+        if (!booking) return;
+        if (button.dataset.action === 'edit') showEditor(card, booking);
+        if (button.dataset.action === 'delete') await deleteBooking(booking);
+    });
+
+    try {
+        await loadBookings();
     } catch (error) {
         console.error(error);
+        showMessage('Unable to load bookings right now. Please try again.');
     }
+};
+
 const hookUsersManagement = async () => {
     const listEl = document.getElementById("users-list");
     const messageEl = document.getElementById("users-message");
