@@ -1,3 +1,5 @@
+process.env.SESSION_SECRET = 'vitest-only-session-secret';
+
 import { afterAll, beforeAll, beforeEach, inject } from 'vitest';
 import { closeDb, connectToDb, getDb } from '../src/db/connect.js';
 import { initializeDatabase } from '../src/db/initialize.js';
