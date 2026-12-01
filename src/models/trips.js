@@ -6,8 +6,14 @@ export async function getTripById(id) {
   return trip.findOne({ id }).lean();
 }
 
-export async function getAllTrips(filter = {}) {
-  return trip.find(filter).lean();
+export async function getAllTrips(filter = {}, page = 1, limit = 10) {
+    const skip = (page - 1) * limit;
+
+    return trip.find(filter).skip(skip).limit(limit).lean();
+}
+
+export async function countTrips(filter = {}) {
+    return trip.countDocuments(filter);
 }
 
 export async function getTripFilterOptions() {

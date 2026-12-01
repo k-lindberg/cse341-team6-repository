@@ -297,12 +297,16 @@ const hookTripsCatalog = async () => {
     const container = document.getElementById("trips-container");
     const regionFilter = document.getElementById("region-filter");
     const seasonFilter = document.getElementById("season-filter");
+    const pageInfoEl = document.getElementById("page-info");
+    const prevPageBtn = document.getElementById("prev-page");
+    const nextPageBtn = document.getElementById("next-page");
 
     if (!container || !regionFilter || !seasonFilter) {
         return;
     }
 
     let allTrips = [];
+    let currentPage = 1;
 
     const el = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -312,13 +316,19 @@ const hookTripsCatalog = async () => {
     };
 
     try {
-        const response = await fetch("/api/trips");
+        const response = await fetch(`/api/trips?page=${currentPage}&limit=10`);
 
         if (!response.ok) {
             throw new Error("Failed to fetch trips");
         }
 
-        allTrips = await response.json();
+        const payload = await response.json();
+        allTrips = payload.items;
+        prevPageBtn.disabled = payload.page <= 1;
+        nextPageBtn.disabled = payload.page >= payload.totalPages;
+
+        pageInfoEl.textContent =
+            `Page ${payload.page} of ${payload.totalPages}`;
 
         const renderTrips = () => {
             const regionValue = regionFilter.value;
@@ -490,6 +500,17 @@ const hookTripsCatalog = async () => {
             "change",
             renderTrips,
         );
+
+        prevPageBtn.addEventListener("click", async () => {
+            if (currentPage > 1) {
+                currentPage--;
+            }
+        });
+
+        nextPageBtn.addEventListener("click", async () => {
+            currentPage++;
+        });
+
     } catch (error) {
         console.error("Error loading trips:", error);
 

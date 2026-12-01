@@ -2,6 +2,7 @@
 import {
   getTripById,
   getAllTrips,
+  countTrips,
   getTripFilterOptions,
   getSchedulesByTripId,
 } from "../models/trips.js";
@@ -69,9 +70,20 @@ export const getAllTripsApi = async (req, res) => {
     const filter = {};
     if (req.query.region) filter.region = req.query.region;
     if (req.query.season) filter.bestSeason = req.query.season;
+      
+      const page = parseInt(req.query.page, 10) || 1;
+      const limit = parseInt(req.query.limit, 10) || 10;
 
-    const trips = await getAllTrips(filter);
-    return res.status(200).json(trips);
+      const trips = await getAllTrips(filter, page, limit);
+      const totalItems = await countTrips(filter);
+      const totalPages = Math.ceil(totalItems / limit);
+      return res.status(200).json({
+          items: trips,
+          page,
+          pageSize: limit,
+          totalItems,
+          totalPages,
+      });
   } catch (error) {
     console.error("Failed to retrieve trips:", error.message);
     return res.status(500).json({ error: "Internal server error" });
