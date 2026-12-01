@@ -6,15 +6,13 @@ import { bookingsAdminPage } from '../controllers/bookings.js';
 
 const router = Router();
 
-// 1. Mount the trips router FIRST so specific routes like /trips/book
-// are handled before the dynamic /trips/:tripId route.
+// Mount the trips router FIRST so specific routes like /trips/book
+// are handled before the dynamic /trips/:id route.
 router.use("/trips", railTripsRouter);
 
-// 2. Trips EJS Pages
+// Trips EJS Pages
 router.get("/trips", listTripsPage);
-router.get("/trips/:tripId", tripDetailsPage);
-
-// Note: Other teammates will add their EJS page routes here later
+router.get("/trips/:id", tripDetailsPage);
 
 /**
  * @openapi
