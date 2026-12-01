@@ -316,19 +316,23 @@ const hookTripsCatalog = async () => {
     };
 
     try {
-        const response = await fetch(`/api/trips?page=${currentPage}&limit=10`);
+        const loadTrips = async () => {
+            const response = await fetch(`/api/trips?page=${currentPage}&limit=10`);
 
-        if (!response.ok) {
-            throw new Error("Failed to fetch trips");
-        }
+            if (!response.ok) {
+                throw new Error("Failed to fetch trips");
+            }
 
-        const payload = await response.json();
-        allTrips = payload.items;
-        prevPageBtn.disabled = payload.page <= 1;
-        nextPageBtn.disabled = payload.page >= payload.totalPages;
+            const payload = await response.json();
+            allTrips = payload.items;
+            prevPageBtn.disabled = payload.page <= 1;
+            nextPageBtn.disabled = payload.page >= payload.totalPages;
 
-        pageInfoEl.textContent =
-            `Page ${payload.page} of ${payload.totalPages}`;
+            pageInfoEl.textContent =
+                `Page ${payload.page} of ${payload.totalPages}`;
+        };    
+
+        await loadTrips();
 
         const renderTrips = () => {
             const regionValue = regionFilter.value;
