@@ -1,36 +1,24 @@
 import { Router } from 'express';
-import { getDb } from '../db/connect.js';
-import { requireApiRole } from '../middleware/auth.js'; // <-- IMPORT THE GUARD
+import { requireApiRole } from '../middleware/auth.js';
+import {
+    listTrips,
+    getTripOptions,
+    updateTripById,
+    deleteTripById,
+} from '../controllers/trips-admin.js';
 
 const router = Router();
 
-// GET all trips
-router.get('/', async (req, res) => {
-    try {
-        const trips = await getDb().collection('trips').find({}).toArray();
-        res.json({ trips });
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch trips' });
-    }
-});
+// GET all trips (public list used by the admin table)
+router.get('/', listTrips);
 
-// DELETE a trip (admin only)
-router.delete('/:id', requireApiRole('admin'), async (req, res) => { // <-- SECURED ROUTE
-    try {
-        const db = getDb();
-        const result = await db.collection('trips').deleteOne({ id: req.params.id });
-        
-        if (result.deletedCount === 0) {
-            return res.status(404).json({ error: 'Trip not found' });
-        }
-        
-        // Remove schedules that belonged to this trip
-        await db.collection('schedules').deleteMany({ tripId: req.params.id });
-        
-        res.status(204).send();
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to delete trip' });
-    }
-});
+// GET stations + schedules to choose from when editing (admin only)
+router.get('/options', requireApiRole('admin'), getTripOptions);
+
+// PUT update a trip (admin only): 200 / 400 / 401 / 403 / 404
+router.put('/:id', requireApiRole('admin'), updateTripById);
+
+// DELETE a trip and its schedules (admin only): 204 / 401 / 403 / 404
+router.delete('/:id', requireApiRole('admin'), deleteTripById);
 
 export default router;
