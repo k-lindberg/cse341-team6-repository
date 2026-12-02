@@ -1,61 +1,61 @@
 const hookTrainsCatalog = async () => {
-  const listEl = document.getElementById("trains-list");
-  const templateEl = document.getElementById("train-card-template");
-  const loadingEl = document.getElementById("trains-loading");
-  const errorEl = document.getElementById("trains-error");
+    const listEl = document.getElementById("trains-list");
+    const templateEl = document.getElementById("train-card-template");
+    const loadingEl = document.getElementById("trains-loading");
+    const errorEl = document.getElementById("trains-error");
 
-  if (!listEl || !templateEl) {
-    return;
-  }
-
-  try {
-    const response = await fetch("/api/trains");
-    if (!response.ok) {
-      throw new Error(`Failed to load trains (${response.status})`);
+    if (!listEl || !templateEl) {
+        return;
     }
 
-    const payload = await response.json();
-    const trains = payload.trains || [];
-    const fragment = document.createDocumentFragment();
+    try {
+        const response = await fetch("/api/trains");
+        if (!response.ok) {
+            throw new Error(`Failed to load trains (${response.status})`);
+        }
 
-    trains.forEach((train) => {
-      const card = templateEl.content.cloneNode(true);
-      const imageEl = card.querySelector('[data-field="image"]');
+        const payload = await response.json();
+        const trains = payload.trains || [];
+        const fragment = document.createDocumentFragment();
 
-      imageEl.src = train.imageUrl;
-      imageEl.alt = train.imageAlt || `${train.name} train`;
+        trains.forEach((train) => {
+            const card = templateEl.content.cloneNode(true);
+            const imageEl = card.querySelector('[data-field="image"]');
 
-      card.querySelector('[data-field="name"]').textContent = train.name;
-      card.querySelector('[data-field="operator"]').textContent =
-        train.operator;
-      card.querySelector('[data-field="type"]').textContent = train.type;
-      card.querySelector('[data-field="speed"]').textContent =
-        `${train.maxSpeedKmh} km/h`;
-      card.querySelector('[data-field="seats"]').textContent =
-        `${train.capacity} seats`;
-      card.querySelector('[data-field="power"]').textContent =
-        train.powerSource;
-      card.querySelector('[data-field="description"]').textContent =
-        train.description;
-      card.querySelector('[data-field="best-for"]').textContent = train.bestFor;
+            imageEl.src = train.imageUrl;
+            imageEl.alt = train.imageAlt || `${train.name} train`;
 
-      fragment.appendChild(card);
-    });
+            card.querySelector('[data-field="name"]').textContent = train.name;
+            card.querySelector('[data-field="operator"]').textContent =
+                train.operator;
+            card.querySelector('[data-field="type"]').textContent = train.type;
+            card.querySelector('[data-field="speed"]').textContent =
+                `${train.maxSpeedKmh} km/h`;
+            card.querySelector('[data-field="seats"]').textContent =
+                `${train.capacity} seats`;
+            card.querySelector('[data-field="power"]').textContent =
+                train.powerSource;
+            card.querySelector('[data-field="description"]').textContent =
+                train.description;
+            card.querySelector('[data-field="best-for"]').textContent = train.bestFor;
 
-    listEl.replaceChildren(fragment);
-    if (loadingEl) {
-      loadingEl.hidden = true;
+            fragment.appendChild(card);
+        });
+
+        listEl.replaceChildren(fragment);
+        if (loadingEl) {
+            loadingEl.hidden = true;
+        }
+    } catch (error) {
+        if (loadingEl) {
+            loadingEl.hidden = true;
+        }
+        if (errorEl) {
+            errorEl.hidden = false;
+            errorEl.textContent =
+                "Unable to load trains right now. Please try again in a moment.";
+        }
     }
-  } catch (error) {
-    if (loadingEl) {
-      loadingEl.hidden = true;
-    }
-    if (errorEl) {
-      errorEl.hidden = false;
-      errorEl.textContent =
-        "Unable to load trains right now. Please try again in a moment.";
-    }
-  }
 };
 
 const hookBookingsCatalog = async () => {
@@ -118,7 +118,7 @@ const hookDashboardBookings = async () => {
 
     try {
         const response = await fetch('/api/bookings/me');
-        
+
         if (!response.ok) {
             throw new Error(`Failed to load user bookings (${response.status})`);
         }
@@ -297,6 +297,7 @@ const hookTripsCatalog = async () => {
     const container = document.getElementById("trips-container");
     const regionFilter = document.getElementById("region-filter");
     const seasonFilter = document.getElementById("season-filter");
+    const searchInput = document.getElementById("search-input");
     const pageInfoEl = document.getElementById("page-info");
     const prevPageBtn = document.getElementById("prev-page");
     const nextPageBtn = document.getElementById("next-page");
@@ -307,6 +308,7 @@ const hookTripsCatalog = async () => {
 
     let allTrips = [];
     let currentPage = 1;
+    let latestRequestId = 0;
 
     const el = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -317,20 +319,45 @@ const hookTripsCatalog = async () => {
 
     try {
         const loadTrips = async () => {
-            const response = await fetch(`/api/trips?page=${currentPage}&limit=10`);
+            const requestId = ++latestRequestId;
+            const params = new URLSearchParams({
+                page: String(currentPage),
+                limit: "10",
+            });
+
+            if (regionFilter.value !== "all") {
+                params.set("region", regionFilter.value);
+            }
+
+            if (seasonFilter.value !== "all") {
+                params.set("season", seasonFilter.value);
+            }
+
+            const search = searchInput?.value.trim();
+            if (search) {
+                params.set("search", search);
+            }
+
+            const response = await fetch(`/api/trips?${params}`);
 
             if (!response.ok) {
                 throw new Error("Failed to fetch trips");
             }
 
             const payload = await response.json();
+
+            if (requestId !== latestRequestId) {
+                return;
+            }
+            console.log("accepted results", payload.items.map((trip) => trip.name));
+
             allTrips = payload.items;
             prevPageBtn.disabled = payload.page <= 1;
             nextPageBtn.disabled = payload.page >= payload.totalPages;
 
             pageInfoEl.textContent =
                 `Page ${payload.page} of ${payload.totalPages}`;
-        };    
+        };
 
         await loadTrips();
 
@@ -349,6 +376,7 @@ const hookTripsCatalog = async () => {
 
                 return matchRegion && matchSeason;
             });
+            console.log("rendered cards", container.querySelectorAll(".route-card").length);
 
             container.replaceChildren();
 
@@ -495,25 +523,50 @@ const hookTripsCatalog = async () => {
 
         renderTrips();
 
-        regionFilter.addEventListener(
-            "change",
-            renderTrips,
-        );
+        regionFilter.addEventListener("change", () => {
+            void reloadTrips(true);
+        });
 
-        seasonFilter.addEventListener(
-            "change",
-            renderTrips,
-        );
+        seasonFilter.addEventListener("change", () => {
+            void reloadTrips(true);
+        });
+
+        searchInput?.addEventListener("input", () => {
+            void reloadTrips(true);
+        });
 
         prevPageBtn.addEventListener("click", async () => {
             if (currentPage > 1) {
                 currentPage--;
+                void reloadTrips();
             }
         });
 
         nextPageBtn.addEventListener("click", async () => {
             currentPage++;
+            void reloadTrips();
         });
+
+        const reloadTrips = async (resetPage = false) => {
+            if (resetPage) {
+                currentPage = 1;
+            }
+
+            try {
+                await loadTrips();
+                renderTrips();
+            } catch (error) {
+                console.error("Error reloading trips:", error);
+                container.replaceChildren();
+                container.appendChild(
+                    el(
+                        "p",
+                        null,
+                        "Error loading trips. Please try again later.",
+                    ),
+                );
+            }
+        };
 
     } catch (error) {
         console.error("Error loading trips:", error);

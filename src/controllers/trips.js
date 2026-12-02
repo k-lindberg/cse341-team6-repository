@@ -67,12 +67,37 @@ export const tripDetailsPage = async (req, res) => {
 export const getAllTripsApi = async (req, res) => {
   try {
     // NEW: build a filter from optional query params
-    const filter = {};
-    if (req.query.region) filter.region = req.query.region;
-    if (req.query.season) filter.bestSeason = req.query.season;
+      const filter = {};
       
-      const page = parseInt(req.query.page, 10) || 1;
-      const limit = parseInt(req.query.limit, 10) || 10;
+      const region = req.query.region?.trim();
+      if (region && region !== "all") {
+        filter.region = region;
+      }
+
+      const season = req.query.season?.trim();
+      if (season && season !== "all") {
+        filter.bestSeason = season;
+      }
+      
+      const search =
+          typeof req.query.search === "string" ? req.query.search.trim() : "";
+
+      if (search) {
+          const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+          filter.$or = [
+              { name: { $regex: escapedSearch, $options: "i" } },
+              { description: { $regex: escapedSearch, $options: "i" } },
+          ];
+      }
+
+      const parsePositiveInteger = (value, fallback) => {
+          const parsed = Number(value);
+          return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+      };
+
+      const page = parsePositiveInteger(req.query.page, 1);
+      const limit = Math.min(parsePositiveInteger(req.query.limit, 10), 100);
 
       const trips = await getAllTrips(filter, page, limit);
       const totalItems = await countTrips(filter);

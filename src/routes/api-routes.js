@@ -24,6 +24,21 @@ const router = Router();
  *         schema:
  *           type: string
  *         description: Optional best-season filter
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *         description: Optional search term to filter trips by name or description
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *         description: Page number for pagination (default is 1)
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *         description: Number of items per page for pagination (default is 10, maximum is 100)
  *     responses:
  *       200:
  *         description: A list of trips
