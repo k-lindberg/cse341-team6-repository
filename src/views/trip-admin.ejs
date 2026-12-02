@@ -6,6 +6,7 @@
 
     <div id="loading-message">Loading trips...</div>
     <div id="error-message" style="color: red;" hidden></div>
+    <div id="status-message" style="color: green;" role="status" hidden></div>
 
     <table class="admin-table" style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
         <thead>
@@ -13,6 +14,8 @@
                 <th>ID</th>
                 <th>Name</th>
                 <th>Region</th>
+                <th>Route</th>
+                <th>Schedules</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -20,6 +23,29 @@
             <!-- Rows will be injected here -->
         </tbody>
     </table>
+
+    <!-- Edit form (hidden until an admin clicks Edit) -->
+    <form id="edit-form" hidden style="margin-top: 2rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; max-width: 640px;">
+        <h2>Edit Trip: <span id="edit-trip-id"></span></h2>
+
+        <p><label>Name<br><input name="name" required style="width: 100%;"></label></p>
+        <p><label>Description<br><textarea name="description" rows="3" required style="width: 100%;"></textarea></label></p>
+        <p><label>Region<br><input name="region" required></label></p>
+        <p><label>Duration<br><input name="duration" required></label></p>
+        <p><label>Distance (km)<br><input name="distance" type="number" min="1" required></label></p>
+        <p><label>Start station<br><select name="startStation" id="start-station" required></select></label></p>
+        <p><label>End station<br><select name="endStation" id="end-station" required></select></label></p>
+
+        <fieldset>
+            <legend>Schedules for this trip</legend>
+            <div id="schedule-options"></div>
+        </fieldset>
+
+        <p style="margin-top: 1rem;">
+            <button type="submit" id="save-btn">Save changes</button>
+            <button type="button" id="cancel-btn">Cancel</button>
+        </p>
+    </form>
 </div>
 
 <template id="trip-row-template">
@@ -27,7 +53,10 @@
         <td data-field="id" style="padding: 0.5rem;"></td>
         <td data-field="name" style="padding: 0.5rem;"></td>
         <td data-field="region" style="padding: 0.5rem;"></td>
+        <td data-field="route" style="padding: 0.5rem;"></td>
+        <td data-field="schedules" style="padding: 0.5rem;"></td>
         <td style="padding: 0.5rem;">
+            <button class="btn-edit" style="padding: 5px 10px; border-radius: 4px; cursor: pointer;">Edit</button>
             <button class="btn-delete" style="background: red; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">Delete</button>
         </td>
     </tr>
@@ -37,58 +66,189 @@
     document.addEventListener('DOMContentLoaded', async () => {
         const loading = document.getElementById('loading-message');
         const errorMsg = document.getElementById('error-message');
+        const statusMsg = document.getElementById('status-message');
         const list = document.getElementById('trip-list');
         const template = document.getElementById('trip-row-template');
+        const form = document.getElementById('edit-form');
+        const startSelect = document.getElementById('start-station');
+        const endSelect = document.getElementById('end-station');
+        const scheduleBox = document.getElementById('schedule-options');
 
         let trips = [];
+        let stations = [];
+        let schedules = [];
+        let editingId = null;
 
-        // Fetch trips from the API
-        try {
-            const response = await fetch('/api/trips');
-            if (!response.ok) throw new Error('Failed to fetch trips');
-            const data = await response.json();
-            trips = data.trips || data; // Handle different API response shapes
+        const stationName = (id) => stations.find((s) => s.id === id)?.name || id;
 
-            loading.hidden = true;
-            
+        const showError = (message) => {
+            statusMsg.hidden = true;
+            errorMsg.textContent = message;
+            errorMsg.hidden = false;
+        };
+        const showStatus = (message) => {
+            errorMsg.hidden = true;
+            statusMsg.textContent = message;
+            statusMsg.hidden = false;
+        };
+
+        const readError = async (res, fallback) => {
+            const body = await res.json().catch(() => ({}));
+            return body.error || body.message || `${fallback} (${res.status})`;
+        };
+
+        // Load trips plus the stations/schedules the admin can choose from.
+        const loadData = async () => {
+            const [tripRes, optRes] = await Promise.all([
+                fetch('/api/trips'),
+                fetch('/api/trips/options'),
+            ]);
+            if (!tripRes.ok) throw new Error(await readError(tripRes, 'Failed to fetch trips'));
+            if (!optRes.ok) throw new Error(await readError(optRes, 'Failed to fetch options'));
+            trips = (await tripRes.json()).trips || [];
+            ({ stations, schedules } = await optRes.json());
+        };
+
+        // Re-render the table from the in-memory data (no page refresh).
+        const renderTable = () => {
+            list.innerHTML = '';
             if (trips.length === 0) {
-                list.innerHTML = '<tr><td colspan="4">No trips found.</td></tr>';
+                list.innerHTML = '<tr><td colspan="6">No trips found.</td></tr>';
                 return;
             }
 
-            trips.forEach(trip => {
+            trips.forEach((trip) => {
                 const clone = template.content.cloneNode(true);
+                const tripSchedules = schedules.filter((s) => s.tripId === trip.id);
                 clone.querySelector('[data-field="id"]').textContent = trip.id;
                 clone.querySelector('[data-field="name"]').textContent = trip.name;
                 clone.querySelector('[data-field="region"]').textContent = trip.region;
+                clone.querySelector('[data-field="route"]').textContent =
+                    `${stationName(trip.startStation)} → ${stationName(trip.endStation)}`;
+                clone.querySelector('[data-field="schedules"]').textContent =
+                    tripSchedules.map((s) => `${s.departureTime}-${s.arrivalTime}`).join(', ') || 'None';
+
+                clone.querySelector('.btn-edit').addEventListener('click', () => openEditForm(trip));
 
                 const deleteBtn = clone.querySelector('.btn-delete');
-                
-                // UPDATED DELETE HANDLER WITH BETTER ERROR HANDLING
                 deleteBtn.addEventListener('click', async () => {
                     if (!confirm(`Are you sure you want to delete ${trip.name}?`)) return;
-                    
                     deleteBtn.disabled = true;
                     try {
                         const delRes = await fetch(`/api/trips/${encodeURIComponent(trip.id)}`, { method: 'DELETE' });
-                        if (!delRes.ok) {
-                            const body = await delRes.json().catch(() => ({}));
-                            throw new Error(body.error || body.message || `Delete failed (${delRes.status})`);
-                        }
-                        deleteBtn.closest('tr').remove();
+                        if (!delRes.ok) throw new Error(await readError(delRes, 'Delete failed'));
+                        trips = trips.filter((t) => t.id !== trip.id);
+                        schedules = schedules.filter((s) => s.tripId !== trip.id);
+                        if (editingId === trip.id) closeEditForm();
+                        renderTable();
+                        showStatus(`Deleted ${trip.name}.`);
                     } catch (err) {
-                        alert(err.message);
+                        showError(err.message);
                         deleteBtn.disabled = false;
                     }
                 });
 
                 list.appendChild(clone);
             });
+        };
 
+        const fillStationSelect = (select, selected) => {
+            select.innerHTML = '';
+            stations.forEach((s) => {
+                const opt = new Option(`${s.name} (${s.region})`, s.id, false, s.id === selected);
+                select.appendChild(opt);
+            });
+        };
+
+        const openEditForm = (trip) => {
+            editingId = trip.id;
+            document.getElementById('edit-trip-id').textContent = trip.id;
+            form.elements.name.value = trip.name || '';
+            form.elements.description.value = trip.description || '';
+            form.elements.region.value = trip.region || '';
+            form.elements.duration.value = trip.duration || '';
+            form.elements.distance.value = trip.distance || '';
+            fillStationSelect(startSelect, trip.startStation);
+            fillStationSelect(endSelect, trip.endStation);
+
+            scheduleBox.innerHTML = '';
+            schedules.forEach((s) => {
+                const label = document.createElement('label');
+                label.style.display = 'block';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.name = 'scheduleIds';
+                box.value = s.id;
+                box.checked = s.tripId === trip.id;
+                const owner = s.tripId && s.tripId !== trip.id ? ` (currently on ${s.tripId})` : '';
+                label.append(box, ` #${s.id}: ${s.departureTime}-${s.arrivalTime}${owner}`);
+                scheduleBox.appendChild(label);
+            });
+
+            form.hidden = false;
+            form.scrollIntoView({ behavior: 'smooth' });
+        };
+
+        const closeEditForm = () => {
+            editingId = null;
+            form.hidden = true;
+        };
+
+        document.getElementById('cancel-btn').addEventListener('click', closeEditForm);
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (startSelect.value === endSelect.value) {
+                showError('Start and end stations must be different.');
+                return;
+            }
+
+            const payload = {
+                name: form.elements.name.value,
+                description: form.elements.description.value,
+                region: form.elements.region.value,
+                duration: form.elements.duration.value,
+                distance: Number(form.elements.distance.value),
+                startStation: startSelect.value,
+                endStation: endSelect.value,
+                scheduleIds: [...scheduleBox.querySelectorAll('input:checked')].map((b) => Number(b.value)),
+            };
+
+            const saveBtn = document.getElementById('save-btn');
+            saveBtn.disabled = true;
+            try {
+                const res = await fetch(`/api/trips/${encodeURIComponent(editingId)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                if (!res.ok) throw new Error(await readError(res, 'Update failed'));
+                const { trip } = await res.json();
+
+                // Update local state so the table refreshes without a reload.
+                trips = trips.map((t) => (t.id === trip.id ? trip : t));
+                schedules = schedules.map((s) => {
+                    if (payload.scheduleIds.includes(s.id)) return { ...s, tripId: trip.id };
+                    if (s.tripId === trip.id) return { ...s, tripId: null };
+                    return s;
+                });
+                renderTable();
+                closeEditForm();
+                showStatus(`Saved changes to ${trip.name}.`);
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+
+        try {
+            await loadData();
+            loading.hidden = true;
+            renderTable();
         } catch (error) {
             loading.hidden = true;
-            errorMsg.textContent = "Error loading trips. Please try again.";
-            errorMsg.hidden = false;
+            showError('Error loading trips. Please try again.');
             console.error(error);
         }
     });
