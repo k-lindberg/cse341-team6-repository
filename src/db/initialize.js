@@ -28,8 +28,7 @@ const initializeDatabase = async (db) => {
 
   // Ensure the roles collection enforces unique role names,
   // matching the Role Mongoose schema's unique: true.
-  const rolesCollection = db.collection("roles");
-  await rolesCollection.createIndex({ name: 1 }, { unique: true });
+  await db.collection("roles").createIndex({ name: 1 }, { unique: true });
 
   const confirmations = db.collection("confirmations");
   await confirmations.deleteMany({});
