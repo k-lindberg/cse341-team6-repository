@@ -119,7 +119,7 @@ export const login = async (req, res, next) => {
     };
 
     const redirectTo =
-      req.session.user.role === "admin" ? "/admin/dashboard" : "/";
+      req.session.user.role === "admin" ? "/admin/dashboard" : "/dashboard";
     return res.redirect(redirectTo);
   } catch (error) {
     return next(error);

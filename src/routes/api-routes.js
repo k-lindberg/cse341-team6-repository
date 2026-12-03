@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
     getAllBookings,
+    getMyBookings,
     updateBookingApi,
     deleteBookingApi
 } from '../controllers/bookings.js';
@@ -24,6 +25,42 @@ const router = Router();
  *         description: Unable to retrieve bookings
  */
 router.get('/bookings', requireApiLogin, getAllBookings);
+
+/**
+ * @openapi
+ * /bookings/my:    
+ *  get:
+ *   summary: Get bookings for the logged-in user
+ *  tags: [Bookings]
+ *  responses:
+ *    200:
+ *    description: A list of bookings for the logged-in user
+ *   content:
+ *    application/json:
+ *    schema:
+ *    type: array
+ *  items:
+ *    $ref: '#/components/schemas/Booking'
+ *   401:
+ *  description: Unauthorized - User not logged in
+ *  content:
+ *  application/json:
+ *   schema:
+ *  type: object
+ * properties:
+ * error:
+ * type: string
+ *  500:
+ * description: Unable to retrieve bookings for the logged-in user
+ * content:
+ * application/json:
+ * schema:
+ * type: object
+ * properties:
+ * error:
+ * type: string
+ */
+router.get('/bookings/me', getMyBookings);
 
 /**
  * @openapi
@@ -58,10 +95,8 @@ router.get('/bookings', requireApiLogin, getAllBookings);
  *         description: Invalid input
  *       401:
  *         description: Authentication required
- *       403:
- *         description: Not allowed to update this booking
  *       404:
- *         description: Booking not found
+ *         description: Booking not found (or not owned by the user)
  *       500:
  *         description: Unable to update booking
  *   delete:
@@ -79,10 +114,8 @@ router.get('/bookings', requireApiLogin, getAllBookings);
  *         description: Booking deleted
  *       401:
  *         description: Authentication required
- *       403:
- *         description: Not allowed to delete this booking
  *       404:
- *         description: Booking not found
+ *         description: Booking not found (or not owned by the user)
  *       500:
  *         description: Unable to delete booking
  */
