@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   listUsers,
+  getUser,
   updateUser,
   deleteUser,
 } from "../controllers/users.js";
@@ -15,6 +16,7 @@ usersRouter.get("/", requirePageLogin, (req, res) => {
 
 // Protected users API
 usersRouter.get("/api", requireApiLogin, listUsers);
+usersRouter.get("/api/:id", requireApiLogin, getUser);
 usersRouter.put("/api/:id", requireApiLogin, updateUser);
 usersRouter.delete("/api/:id", requireApiLogin, deleteUser);
 

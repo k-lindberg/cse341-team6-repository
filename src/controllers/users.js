@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/schemas/user.js";
 import Role from "../models/schemas/role.js";
 
@@ -22,6 +23,38 @@ export const listUsers = async (req, res, next) => {
       .lean();
 
     return res.json({ users: users.map(publicUser) });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * GET /users/api/:id
+ * Admins can read any user; other signed-in users can only read themselves.
+ */
+export const getUser = async (req, res, next) => {
+  try {
+    const isAdmin = req.user.role === "admin";
+    const isSelf = req.user.id === req.params.id;
+
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid user id." });
+    }
+
+    const user = await User.findById(req.params.id)
+      .select("-passwordHash")
+      .populate("role", "name")
+      .lean();
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    return res.json({ user: publicUser(user) });
   } catch (error) {
     return next(error);
   }
