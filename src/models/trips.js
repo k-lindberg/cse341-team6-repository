@@ -25,20 +25,12 @@ export async function getTripFilterOptions() {
 }
 
 export async function getSchedulesByTripId(tripId) {
-  const db = getDb();
-  return db.collection("schedules").find({ tripId }).toArray();
+    const db = getDb();
+    return db.collection("schedules").find({ tripId }).toArray();
+}
 // Data access for the trip admin feature (Feature Set 5).
 // Trips, stations and schedules are looked up by their seed `id` field,
 // matching the existing trip routes.
-import { getDb } from "../db/connect.js";
-
-export async function getAllTrips() {
-  return getDb().collection("trips").find({}).toArray();
-}
-
-export async function getTripById(id) {
-  return getDb().collection("trips").findOne({ id });
-}
 
 export async function getAllStations() {
   return getDb()

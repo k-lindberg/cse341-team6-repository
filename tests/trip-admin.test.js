@@ -33,6 +33,13 @@ describe('Trip admin API', () => {
       .expect(200);
     expect(res.body.trip.name).toBe('Alpine Updated');
     expect(res.body.trip.startStation).toBe('toyama');
+      
+    const updatedTrip = await getDb()
+        .collection('trips')
+        .findOne({ id: 'alpine-panorama' });
+    expect(updatedTrip.name).toBe('Alpine Updated');
+    expect(updatedTrip.startStation).toBe('toyama');
+    expect(updatedTrip.endStation).toBe('nagoya');
   });
 
   it('PUT rejects unknown or identical stations with 400', async () => {
@@ -67,6 +74,12 @@ describe('Trip admin API', () => {
     await request(guest).delete('/api/trips/alpine-panorama').expect(401);
     await request(customer).delete('/api/trips/alpine-panorama').expect(403);
     await request(admin).delete('/api/trips/alpine-panorama').expect(204);
+      
+    const deletedTrip = await getDb()
+        .collection('trips')
+        .findOne({ id: 'alpine-panorama' });
+    expect(deletedTrip).toBeNull();
+
     await request(admin).delete('/api/trips/alpine-panorama').expect(404);
   });
 });
