@@ -45,3 +45,27 @@ export async function updateBooking(id, updates) {
 export async function deleteBooking(id) {
     return Booking.findOneAndDelete({ id }).lean();
 }
+
+
+/**
+ * Return one page of bookings plus the total number of matching bookings.
+ * `filter` decides which bookings are included (all of them, or one passenger's).
+ */
+export async function getPaginatedBookings({ filter = {}, page, limit }) {
+    const skip = (page - 1) * limit;
+
+    const [items, totalItems] = await Promise.all([
+        Booking.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+        Booking.countDocuments(filter)
+    ]);
+
+    return { items, totalItems };
+}
+
+/**
+ * Build a filter that matches bookings where this email is one of the passengers.
+ */
+export function passengerEmailFilter(email) {
+    const exactEmail = new RegExp(`^${escapeRegex(email.trim())}$`, 'i');
+    return { 'passengers.email': exactEmail };
+}

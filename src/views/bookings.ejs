@@ -13,6 +13,13 @@
 
     <div id="bookings-list"></div>
 
+    
+    <nav id="bookings-pagination" aria-label="Bookings pages" hidden>
+        <button type="button" id="bookings-previous">Previous</button>
+        <span id="bookings-page-status"></span>
+        <button type="button" id="bookings-next">Next</button>
+    </nav>
+
     <template id="booking-card-template">
         <article class="booking-card" data-booking-id="">
             <h2 data-field="booking-id"></h2>

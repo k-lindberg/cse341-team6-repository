@@ -4,13 +4,15 @@ import {
     createBooking as createNewBooking,
     getAllBookings as findAllBookings,
     getBookingById,
-    getBookingsByPassengerEmail,
+    getPaginatedBookings,
+    passengerEmailFilter,
     updateBooking as updateBookingById,
     deleteBooking as deleteBookingById
 } from '../models/bookings.js';
 
 const TICKET_CLASSES = ['standard', 'premium', 'first'];
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const MAX_LIMIT = 50;
 
 const isAdmin = (req) => req.user?.role === 'admin';
 
@@ -25,17 +27,43 @@ const canManageBooking = (req, booking) => {
     );
 };
 
+// Turn a query value into a positive integer.
+// Returns the default when the value is missing, or null when it is invalid.
+const parsePositiveInteger = (value, defaultValue) => {
+    if (value === undefined) return defaultValue;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 1) return null;
+    return parsed;
+};
+
 /**
- * GET /api/bookings
+ * GET /api/bookings?page=1&limit=10
  * Admins get every booking. Other signed-in users only get
  * bookings where their email matches a passenger.
+ * Results are paginated and sorted by booking date (newest first).
  */
 export async function getAllBookings(req, res) {
     try {
-        const bookings = isAdmin(req)
-            ? await findAllBookings()
-            : await getBookingsByPassengerEmail(req.user.email);
-        return res.status(200).json(bookings);
+        const page = parsePositiveInteger(req.query.page, 1);
+        const limit = parsePositiveInteger(req.query.limit, 10);
+
+        if (!page || !limit || limit > MAX_LIMIT) {
+            return res.status(400).json({
+                error: `page and limit must be positive integers. Maximum limit is ${MAX_LIMIT}.`
+            });
+        }
+
+        // Admins see every booking; other users only see their own.
+        const filter = isAdmin(req) ? {} : passengerEmailFilter(req.user?.email || '');
+        const { items, totalItems } = await getPaginatedBookings({ filter, page, limit });
+
+        return res.status(200).json({
+            items,
+            page,
+            pageSize: limit,
+            totalItems,
+            totalPages: Math.ceil(totalItems / limit)
+        });
     } catch (error) {
         console.error('Error fetching bookings:', error);
         return res.status(500).json({ error: 'Failed to fetch bookings' });
@@ -75,7 +103,7 @@ export async function updateBookingApi(req, res) {
         }
 
         if (!canManageBooking(req, booking)) {
-             return res.status(404).json({ error: 'Booking not found' });
+            return res.status(404).json({ error: 'Booking not found' });
         }
 
         const updated = await updateBookingById(req.params.id, updates);
@@ -97,7 +125,7 @@ export async function deleteBookingApi(req, res) {
         }
 
         if (!canManageBooking(req, booking)) {
-             return res.status(404).json({ error: 'Booking not found' });
+            return res.status(404).json({ error: 'Booking not found' });
         }
 
         await deleteBookingById(req.params.id);

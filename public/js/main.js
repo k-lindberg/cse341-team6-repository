@@ -210,12 +210,18 @@ const hookBookingsCatalog = async () => {
     const messageEl = document.getElementById('bookings-message');
     const cardTemplate = document.getElementById('booking-card-template');
     const editTemplate = document.getElementById('booking-edit-template');
+    const paginationEl = document.getElementById('bookings-pagination');
+    const previousButton = document.getElementById('bookings-previous');
+    const nextButton = document.getElementById('bookings-next');
+    const pageStatus = document.getElementById('bookings-page-status');
 
     if (!listEl || !cardTemplate || !editTemplate) {
         return;
     }
 
     let bookingsById = new Map();
+    let currentPage = 1;
+    let totalPages = 1;
 
     const showMessage = (text) => {
         if (messageEl) messageEl.textContent = text;
@@ -256,8 +262,15 @@ const hookBookingsCatalog = async () => {
         listEl.replaceChildren(fragment);
     };
 
-    const loadBookings = async () => {
-        const response = await fetch('/api/bookings');
+    const updatePagination = () => {
+        if (pageStatus) pageStatus.textContent = `Page ${currentPage} of ${Math.max(totalPages, 1)}`;
+        if (previousButton) previousButton.disabled = currentPage <= 1;
+        if (nextButton) nextButton.disabled = currentPage >= totalPages;
+        if (paginationEl) paginationEl.hidden = totalPages <= 1;
+    };
+
+    const loadBookings = async (page) => {
+        const response = await fetch(`/api/bookings?page=${page}`);
 
         if (response.status === 401) {
             window.location.href = '/login';
@@ -267,9 +280,23 @@ const hookBookingsCatalog = async () => {
             throw new Error(`Failed to load bookings (${response.status})`);
         }
 
-        const bookings = await response.json();
-        bookingsById = new Map(bookings.map((booking) => [booking.id, booking]));
+        const payload = await response.json();
+        currentPage = payload.page;
+        totalPages = payload.totalPages;
+        bookingsById = new Map(payload.items.map((booking) => [booking.id, booking]));
         renderBookings();
+        updatePagination();
+    };
+
+    // Load a page and show a friendly message if it fails.
+    const goToPage = async (page) => {
+        try {
+            showMessage('');
+            await loadBookings(page);
+        } catch (error) {
+            console.error(error);
+            showMessage('Unable to load bookings right now. Please try again.');
+        }
     };
 
     const saveBooking = async (event) => {
@@ -318,8 +345,9 @@ const hookBookingsCatalog = async () => {
             return;
         }
 
-        bookingsById.delete(booking.id);
-        renderBookings();
+        // If this was the last booking on the page, go back one page.
+        const pageToLoad = bookingsById.size === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+        await goToPage(pageToLoad);
         showMessage(`Booking ${booking.id} was deleted.`);
     };
 
@@ -337,12 +365,15 @@ const hookBookingsCatalog = async () => {
         if (button.dataset.action === 'delete') await deleteBooking(booking);
     });
 
-    try {
-        await loadBookings();
-    } catch (error) {
-        console.error(error);
-        showMessage('Unable to load bookings right now. Please try again.');
-    }
+    previousButton?.addEventListener('click', () => {
+        if (currentPage > 1) goToPage(currentPage - 1);
+    });
+
+    nextButton?.addEventListener('click', () => {
+        if (currentPage < totalPages) goToPage(currentPage + 1);
+    });
+
+    await goToPage(1);
 };
 
 const hookDashboardBookings = async () => {
