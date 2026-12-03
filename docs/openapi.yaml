@@ -1,4 +1,5 @@
   /api/trains:
+  
     get:
       summary: Get paginated and filtered trains
       description: >
@@ -68,3 +69,74 @@
                   error:
                     type: string
                     example: Page must be a positive integer.
+
+  /api/stations:
+    get:
+      summary: Get all stations
+      description: Returns every station sorted by name in ascending order.
+      responses:
+        '200':
+          description: Successfully retrieved stations.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stations:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Unable to load stations.
+
+  /api/stations/{id}:
+    get:
+      summary: Get one station by id
+      description: Returns a single station. The id is case-insensitive (for example "nagoya").
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The station id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The station was found.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  station:
+                    type: object
+                    additionalProperties: true
+        '404':
+          description: No station exists with that id.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Station not found.
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Unable to load station.
