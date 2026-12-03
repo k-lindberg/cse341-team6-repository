@@ -20,7 +20,7 @@ const canManageBooking = (req, booking) => {
     if (isAdmin(req)) return true;
     const userEmail = req.user?.email?.toLowerCase();
     if (!userEmail) return false;
-    return booking.passengers.some(
+    return (booking.passengers || []).some(
         (passenger) => passenger.email?.toLowerCase() === userEmail
     );
 };
@@ -75,7 +75,7 @@ export async function updateBookingApi(req, res) {
         }
 
         if (!canManageBooking(req, booking)) {
-            return res.status(403).json({ error: 'You can only update your own bookings' });
+             return res.status(404).json({ error: 'Booking not found' });
         }
 
         const updated = await updateBookingById(req.params.id, updates);
@@ -97,7 +97,7 @@ export async function deleteBookingApi(req, res) {
         }
 
         if (!canManageBooking(req, booking)) {
-            return res.status(403).json({ error: 'You can only delete your own bookings' });
+             return res.status(404).json({ error: 'Booking not found' });
         }
 
         await deleteBookingById(req.params.id);
@@ -111,8 +111,8 @@ export async function deleteBookingApi(req, res) {
 export async function processBookingRequest(req, res) {
     try {
         const bookingData = {
-            id: generateConfirmationCode(),
-            ...req.body
+            ...req.body,
+            id: generateConfirmationCode()
         };
         const booking = await createNewBooking(bookingData);
 
