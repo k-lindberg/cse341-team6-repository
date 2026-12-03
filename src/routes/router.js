@@ -10,6 +10,7 @@ import authRouter from "./auth.js";
 import adminRouter from "./admin.js";
 import dashboardRouter from "./dashboard.js";
 import usersRouter from "./users.js";
+import tripApiRouter from "./trip-api.js";
 
 const router = Router();
 
@@ -46,13 +47,13 @@ router.use("/users", usersRouter);
 router.get('/ticket-classes', ticketClassesPage);
 router.get('/api/ticket-classes', ticketClassesApi);
 
+// Rail trips
+router.use("/trips", railTripsRouter);
+
+// Trips API <-- NEW ROUTE
+router.use("/api/trips", tripApiRouter);
+
 // Test 500 error page
 router.get("/500", testErrorPage);
-
-// API routes
-router.use('/api', apiRoutes);
-
-// EJS pages
-router.use(ejsRoutes);
 
 export default router;
