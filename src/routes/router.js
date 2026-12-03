@@ -1,11 +1,15 @@
-import railTripsRouter from "./trips.js";
-import { trainsApi, trainsPage } from "./trains.js";
-import { ticketClassesApi, ticketClassesPage } from "./ticket-classes.js";
-import { getAllStations, getStationById } from "../controllers/stations.js";
+import railTripsRouter from './trips.js';
+import { trainsApi, trainsPage } from './trains.js';
+import { Router } from 'express';
+import { homePage, aboutPage, testErrorPage } from './index.js';
+import apiRoutes from './api-routes.js';
+import ejsRoutes from './ejs-routes.js';
+import { getAllStations, getStationById } from '../controllers/stations.js';
 import authRouter from "./auth.js";
 import adminRouter from "./admin.js";
-import { Router } from "express";
-import { homePage, aboutPage, testErrorPage } from "./index.js";
+import dashboardRouter from "./dashboard.js";
+import { ticketClassesApi, ticketClassesPage } from "./ticket-classes.js";
+import usersRouter from "./users.js";
 
 const router = Router();
 
@@ -24,10 +28,15 @@ router.get("/api/trains", trainsApi);
 // Auth (register/login/logout)
 router.use("/", authRouter);
 
+router.use("/dashboard", dashboardRouter);
+
 // Admin (protected dashboard)
 router.use("/admin", adminRouter);
 
-// Ticket Classes page
+// Users routes (from your PR #17)
+router.use("/users", usersRouter);
+
+// Ticket Classes page (from main)
 router.get('/ticket-classes', ticketClassesPage);
 router.get('/api/ticket-classes', ticketClassesApi);
 
@@ -107,5 +116,11 @@ router.use("/trips", railTripsRouter);
 
 // Test 500 error page
 router.get("/500", testErrorPage);
+
+// API routes
+router.use('/api', apiRoutes);
+
+// EJS pages
+router.use(ejsRoutes);
 
 export default router;
