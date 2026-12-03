@@ -1,28 +1,11 @@
 import { Router } from 'express';
 import { bookingsAdminPage } from '../controllers/bookings.js';
+import { requirePageLogin } from '../middleware/auth.js';
 
 const router = Router();
 
-/**
- * @openapi
- * /bookings-admin:
- *   get:
- *    summary: Render the bookings admin page
- *   tags: [Bookings]
- *  responses:
- *    200:
- *    description: Bookings admin page rendered successfully
- *   content:
- *    text/html:
- *    schema:
- *     type: string
- *   500:
- *  description: Unable to render bookings admin page
- * content:
- *  text/html:
- *   schema:
- *    type: string
- */
-router.get('/bookings-admin', bookingsAdminPage);
+// Booking admin page: signed-out users are redirected to /login.
+// What each user can see is decided by the /api/bookings controller.
+router.get('/bookings-admin', requirePageLogin, bookingsAdminPage);
 
 export default router;
