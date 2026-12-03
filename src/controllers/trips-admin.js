@@ -1,7 +1,8 @@
 // src/controllers/trips-admin.js
 // Controller functions for the protected trip admin API (Feature Set 5).
 import {
-  getAllTrips,
+  getTripsPage,
+  countTrips,
   getAllStations,
   getAllSchedules,
   countStations,
@@ -10,10 +11,55 @@ import {
   deleteTrip,
 } from "../models/trips.js";
 
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 100;
+
+/**
+ * Read an optional positive-integer query parameter.
+ * Returns { value } when valid (or the default when missing),
+ * or { error } so the controller can send a 400.
+ */
+function readPositiveInt(raw, name, fallback, max) {
+  if (raw === undefined || raw === "") return { value: fallback };
+  // Only plain digits are allowed, so "2.5", "-1", "abc" and "1e3" fail.
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) {
+    return { error: `${name} must be a positive integer` };
+  }
+  const value = Number(raw);
+  if (value < 1) return { error: `${name} must be a positive integer` };
+  if (max && value > max) {
+    return { error: `${name} must be between 1 and ${max}` };
+  }
+  return { value };
+}
+
+/**
+ * GET /api/trips?page=1&limit=10
+ * Returns one page of trips plus pagination metadata. The response shape
+ * matches the Feature Set 1 trip list ({ items, page, pageSize, totalItems,
+ * totalPages }) so both pages can share the same API.
+ */
 export async function listTrips(req, res) {
   try {
-    const trips = await getAllTrips();
-    return res.status(200).json({ trips });
+    const page = readPositiveInt(req.query.page, "page", 1);
+    if (page.error) return res.status(400).json({ error: page.error });
+
+    const limit = readPositiveInt(req.query.limit, "limit", DEFAULT_LIMIT, MAX_LIMIT);
+    if (limit.error) return res.status(400).json({ error: limit.error });
+
+    const filter = {};
+    const [items, totalItems] = await Promise.all([
+      getTripsPage(filter, page.value, limit.value),
+      countTrips(filter),
+    ]);
+
+    return res.status(200).json({
+      items,
+      page: page.value,
+      pageSize: limit.value,
+      totalItems,
+      totalPages: Math.ceil(totalItems / limit.value),
+    });
   } catch (error) {
     console.error("Error fetching trips:", error);
     return res.status(500).json({ error: "Failed to fetch trips" });

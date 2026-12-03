@@ -4,8 +4,24 @@
 // matching the existing trip routes.
 import { getDb } from "../db/connect.js";
 
-export async function getAllTrips() {
-  return getDb().collection("trips").find({}).toArray();
+/**
+ * Return one page of trips, sorted by name so page order is stable.
+ * `filter` is a MongoDB query object ({} means all trips).
+ */
+export async function getTripsPage(filter = {}, page = 1, limit = 10) {
+  const skip = (page - 1) * limit;
+  return getDb()
+    .collection("trips")
+    .find(filter)
+    .sort({ name: 1, id: 1 })
+    .skip(skip)
+    .limit(limit)
+    .toArray();
+}
+
+/** Count trips matching `filter` (used for pagination metadata). */
+export async function countTrips(filter = {}) {
+  return getDb().collection("trips").countDocuments(filter);
 }
 
 export async function getTripById(id) {

@@ -68,3 +68,76 @@
                   error:
                     type: string
                     example: Page must be a positive integer.
+
+  /api/trips:
+    get:
+      summary: Get a paginated list of trips
+      description: >
+        Returns trips sorted by name in ascending order, one page at a time.
+        Used by the Trip Admin page (/admin/trips). The response shape matches
+        the Trip List API so both pages can share it.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number to retrieve. Must be a positive integer.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Number of trips per page. Must be an integer from 1 to 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        '200':
+          description: >
+            Successfully retrieved a page of trips. A page past the end returns
+            an empty items array with the same metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  page:
+                    type: integer
+                    example: 1
+                  pageSize:
+                    type: integer
+                    example: 10
+                  totalItems:
+                    type: integer
+                    description: Number of trips matching the request.
+                    example: 6
+                  totalPages:
+                    type: integer
+                    example: 1
+        '400':
+          description: Invalid page or limit value.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: page must be a positive integer
+        '500':
+          description: Failed to fetch trips.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string

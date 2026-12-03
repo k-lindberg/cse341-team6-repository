@@ -69,4 +69,37 @@ describe('Trip admin API', () => {
     await request(admin).delete('/api/trips/alpine-panorama').expect(204);
     await request(admin).delete('/api/trips/alpine-panorama').expect(404);
   });
+
+  it('GET / returns the first page with pagination metadata', async () => {
+    const res = await request(guest).get('/api/trips').expect(200);
+    expect(res.body.page).toBe(1);
+    expect(res.body.pageSize).toBe(10);
+    expect(res.body.totalItems).toBe(6);
+    expect(res.body.totalPages).toBe(1);
+    expect(res.body.items).toHaveLength(6);
+  });
+
+  it('GET / steps through pages in name order', async () => {
+    const first = await request(guest).get('/api/trips?page=1&limit=4').expect(200);
+    const second = await request(guest).get('/api/trips?page=2&limit=4').expect(200);
+    expect(first.body.items).toHaveLength(4);
+    expect(second.body.items).toHaveLength(2);
+    expect(first.body.totalPages).toBe(2);
+
+    const names = [...first.body.items, ...second.body.items].map((t) => t.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it('GET / returns an empty page past the end', async () => {
+    const res = await request(guest).get('/api/trips?page=5').expect(200);
+    expect(res.body.items).toEqual([]);
+    expect(res.body.totalItems).toBe(6);
+  });
+
+  it('GET / rejects invalid page and limit values with 400', async () => {
+    for (const query of ['page=0', 'page=-1', 'page=abc', 'page=1.5', 'limit=0', 'limit=101', 'limit=ten']) {
+      const res = await request(guest).get(`/api/trips?${query}`).expect(400);
+      expect(res.body.error).toBeTruthy();
+    }
+  });
 });
