@@ -289,6 +289,8 @@ const hookDashboardBookings = async () => {
         console.error(error);
         listEl.innerHTML = '<p>Unable to load your bookings at this time.</p>';
     }
+};
+
 const hookUsersManagement = async () => {
     const listEl = document.getElementById("users-list");
     const messageEl = document.getElementById("users-message");
