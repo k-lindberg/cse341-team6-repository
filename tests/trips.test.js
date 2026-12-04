@@ -46,4 +46,75 @@ describe('GET /api/trips', () => {
         expect(response.status).toBe(404);
         expect(response.body).toEqual({ error: 'Trip not found' });
     });
+
+    test('returns pagination metadata', async () => {
+        const response = await request(app).get('/api/trips?page=1&limit=2');
+
+        expect(response.status).toBe(200);
+
+        expect(response.body).toMatchObject({
+            page: 1,
+            pageSize: 2,
+            totalItems: 6,
+            totalPages: 3
+        });
+        
+        expect(response.body.items).toHaveLength(2);
+
+    });
+
+    test('filters trips by region', async () => {
+        const response = await request(app).get('/api/trips?region=central');
+
+        expect(response.status).toBe(200);
+        expect(response.body.items.length).toBeGreaterThan(0);
+        response.body.items.forEach(trip => {
+            expect(trip.region).toBe('central');
+        });
+    });
+
+    test('filters trips by season', async () => {
+        const response = await request(app).get('/api/trips?season=autumn');
+
+        expect(response.status).toBe(200);
+        expect(response.body.items.length).toBeGreaterThan(0);
+        response.body.items.forEach(trip => {
+            expect(trip.bestSeason).toBe('autumn');
+        });
+    });
+
+    test('searches trips by keyword', async () => {
+        const response = await request(app).get('/api/trips?search=alpine');
+
+        expect(response.status).toBe(200);
+        expect(response.body.items).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    id: 'alpine-panorama',
+                    name: 'Alpine Panorama Express'
+                })
+            ])
+        );
+    });
+
+    test('returns no trips when no matches are found', async () => {
+        const response = await request(app).get('/api/trips?search=nonexistent');
+
+        expect(response.status).toBe(200);
+        expect(response.body.items).toHaveLength(0);
+    });
+
+    test('returns partial last page of results', async () => {
+        const response = await request(app).get('/api/trips?page=2&limit=5');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            page: 2,
+            pageSize: 5,
+            totalItems: 6,
+            totalPages: 2
+        });
+
+        expect(response.body.items).toHaveLength(1);
+    });
 });
