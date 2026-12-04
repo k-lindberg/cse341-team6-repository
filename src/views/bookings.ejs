@@ -10,6 +10,24 @@
     </p>
 
     <p id="bookings-message" role="status"></p>
+ 
+    <div id="bookings-filters">
+        <label>Ticket class
+            <select id="bookings-class-filter">
+                <option value="">All classes</option>
+                <option value="standard">Standard</option>
+                <option value="premium">Premium</option>
+                <option value="first">First</option>
+            </select>
+        </label>
+        <label>From
+            <input type="date" id="bookings-from">
+        </label>
+        <label>To
+            <input type="date" id="bookings-to">
+        </label>
+        <button type="button" id="bookings-clear-filters">Clear filters</button>
+    </div>
 
     <div id="bookings-list"></div>
 

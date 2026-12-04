@@ -214,6 +214,10 @@ const hookBookingsCatalog = async () => {
     const previousButton = document.getElementById('bookings-previous');
     const nextButton = document.getElementById('bookings-next');
     const pageStatus = document.getElementById('bookings-page-status');
+    const classFilter = document.getElementById('bookings-class-filter');
+    const fromInput = document.getElementById('bookings-from');
+    const toInput = document.getElementById('bookings-to');
+    const clearButton = document.getElementById('bookings-clear-filters');
 
     if (!listEl || !cardTemplate || !editTemplate) {
         return;
@@ -235,6 +239,18 @@ const hookBookingsCatalog = async () => {
         } catch {
             return fallback;
         }
+    };
+
+    // Build the query string from the page number and the selected filters.
+    const buildQuery = (page) => {
+        const params = new URLSearchParams();
+        params.set('page', page);
+
+        if (classFilter?.value) params.set('ticketClass', classFilter.value);
+        if (fromInput?.value) params.set('from', fromInput.value);
+        if (toInput?.value) params.set('to', toInput.value);
+
+        return params.toString();
     };
 
     const renderBookings = () => {
@@ -270,10 +286,15 @@ const hookBookingsCatalog = async () => {
     };
 
     const loadBookings = async (page) => {
-        const response = await fetch(`/api/bookings?page=${page}`);
+        const response = await fetch(`/api/bookings?${buildQuery(page)}`);
 
         if (response.status === 401) {
             window.location.href = '/login';
+            return;
+        }
+        // Show the API's validation message, for example when "from" is after "to".
+        if (response.status === 400) {
+            showMessage(await readError(response, 'Invalid filter.'));
             return;
         }
         if (!response.ok) {
@@ -371,6 +392,18 @@ const hookBookingsCatalog = async () => {
 
     nextButton?.addEventListener('click', () => {
         if (currentPage < totalPages) goToPage(currentPage + 1);
+    });
+
+    // A new filter always starts again from page 1.
+    [classFilter, fromInput, toInput].forEach((input) => {
+        input?.addEventListener('change', () => goToPage(1));
+    });
+
+    clearButton?.addEventListener('click', () => {
+        if (classFilter) classFilter.value = '';
+        if (fromInput) fromInput.value = '';
+        if (toInput) toInput.value = '';
+        goToPage(1);
     });
 
     await goToPage(1);

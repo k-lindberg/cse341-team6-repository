@@ -36,11 +36,62 @@ const parsePositiveInteger = (value, defaultValue) => {
     return parsed;
 };
 
+// Turn a "YYYY-MM-DD" string into a Date, or return null when it is not valid.
+const parseDate = (value) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isNaN(date.getTime()) ? null : date;
+};
+
+// Read ticketClass, from and to from the query string.
+// Returns { error } when a value is invalid, or { conditions, applied } when it is valid.
+const buildBookingFilters = (query) => {
+    const conditions = {};
+    const applied = {};
+
+    if (query.ticketClass !== undefined) {
+        const ticketClass = String(query.ticketClass).trim().toLowerCase();
+        if (!TICKET_CLASSES.includes(ticketClass)) {
+            return { error: `ticketClass must be one of: ${TICKET_CLASSES.join(', ')}` };
+        }
+        conditions.ticketClass = ticketClass;
+        applied.ticketClass = ticketClass;
+    }
+
+    if (query.from !== undefined || query.to !== undefined) {
+        conditions.createdAt = {};
+
+        if (query.from !== undefined) {
+            const from = parseDate(String(query.from));
+            if (!from) return { error: 'from must be a date in YYYY-MM-DD format' };
+            conditions.createdAt.$gte = from;
+            applied.from = query.from;
+        }
+
+        if (query.to !== undefined) {
+            const to = parseDate(String(query.to));
+            if (!to) return { error: 'to must be a date in YYYY-MM-DD format' };
+            // Include the whole "to" day: anything before the start of the next day.
+            to.setUTCDate(to.getUTCDate() + 1);
+            conditions.createdAt.$lt = to;
+            applied.to = query.to;
+        }
+
+        if (conditions.createdAt.$gte && conditions.createdAt.$lt
+            && conditions.createdAt.$gte >= conditions.createdAt.$lt) {
+            return { error: 'from must be on or before to' };
+        }
+    }
+
+    return { conditions, applied };
+};
+
 /**
- * GET /api/bookings?page=1&limit=10
+ * GET /api/bookings?page=1&limit=10&ticketClass=premium&from=2026-12-01&to=2026-12-31
  * Admins get every booking. Other signed-in users only get
  * bookings where their email matches a passenger.
- * Results are paginated and sorted by booking date (newest first).
+ * Results can be filtered by ticket class and booking date range,
+ * and are paginated and sorted by booking date (newest first).
  */
 export async function getAllBookings(req, res) {
     try {
@@ -53,8 +104,16 @@ export async function getAllBookings(req, res) {
             });
         }
 
+        const { error, conditions, applied } = buildBookingFilters(req.query);
+        if (error) {
+            return res.status(400).json({ error });
+        }
+
         // Admins see every booking; other users only see their own.
-        const filter = isAdmin(req) ? {} : passengerEmailFilter(req.user?.email || '');
+        // The ticket class and date filters are added on top of that.
+        const accessFilter = isAdmin(req) ? {} : passengerEmailFilter(req.user?.email || '');
+        const filter = { ...accessFilter, ...conditions };
+
         const { items, totalItems } = await getPaginatedBookings({ filter, page, limit });
 
         return res.status(200).json({
@@ -62,7 +121,8 @@ export async function getAllBookings(req, res) {
             page,
             pageSize: limit,
             totalItems,
-            totalPages: Math.ceil(totalItems / limit)
+            totalPages: Math.ceil(totalItems / limit),
+            filters: applied
         });
     } catch (error) {
         console.error('Error fetching bookings:', error);

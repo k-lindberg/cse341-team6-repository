@@ -71,11 +71,12 @@
 
   /api/bookings:
     get:
-      summary: Get paginated bookings
+      summary: Get paginated and filtered bookings
       description: >
         Returns bookings sorted by booking date (newest first).
         Admins receive every booking. Other signed-in users only receive
         bookings where their email matches a passenger.
+        Results can be filtered by ticket class and booking date range.
       parameters:
         - name: page
           in: query
@@ -94,6 +95,29 @@
             minimum: 1
             maximum: 50
             default: 10
+        - name: ticketClass
+          in: query
+          required: false
+          description: Only return bookings with this ticket class.
+          schema:
+            type: string
+            enum: [standard, premium, first]
+        - name: from
+          in: query
+          required: false
+          description: Only return bookings made on or after this date (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+            example: '2026-12-01'
+        - name: to
+          in: query
+          required: false
+          description: Only return bookings made on or before this date (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+            example: '2026-12-31'
       responses:
         '200':
           description: Successfully retrieved bookings.
@@ -115,11 +139,21 @@
                     example: 10
                   totalItems:
                     type: integer
-                    description: Number of bookings the user can see.
+                    description: Number of bookings that match the access rules and filters.
                   totalPages:
                     type: integer
+                  filters:
+                    type: object
+                    description: The filters that were applied.
+                    properties:
+                      ticketClass:
+                        type: string
+                      from:
+                        type: string
+                      to:
+                        type: string
         '400':
-          description: Invalid page or limit.
+          description: Invalid page, limit, ticket class or date range.
           content:
             application/json:
               schema:
@@ -127,7 +161,7 @@
                 properties:
                   error:
                     type: string
-                    example: page and limit must be positive integers. Maximum limit is 50.
+                    example: from must be on or before to
         '401':
           description: Authentication required.
         '500':
