@@ -82,6 +82,15 @@ export async function getTripOptions(req, res) {
 
 const TEXT_FIELDS = ["name", "description", "region", "duration"];
 
+// Durations are stored like the seed data: "<number> hours", e.g. "2 hours",
+// "1.5 hours" or "1 hour". The number must be greater than zero.
+const DURATION_PATTERN = /^(\d+(?:\.\d+)?) hours?$/i;
+
+const isValidDuration = (value) => {
+  const match = DURATION_PATTERN.exec(value);
+  return Boolean(match) && Number(match[1]) > 0;
+};
+
 /** Validate the request body and build the $set object. */
 async function buildUpdate(body) {
   const fields = {};
@@ -93,6 +102,10 @@ async function buildUpdate(body) {
       }
       fields[key] = body[key].trim();
     }
+  }
+
+  if (fields.duration !== undefined && !isValidDuration(fields.duration)) {
+    return { error: 'duration must be a positive number of hours, e.g. "2 hours" or "1.5 hours"' };
   }
 
   if (body.distance !== undefined) {
