@@ -34,53 +34,260 @@ const hookSeasonSorter = () => {
   }
 };
 
+
 const hookTrainsCatalog = async () => {
-  const listEl = document.getElementById("trains-list");
-  const templateEl = document.getElementById("train-card-template");
-  const loadingEl = document.getElementById("trains-loading");
-  const errorEl = document.getElementById("trains-error");
+    const listEl = document.getElementById('trains-list');
+    const templateEl = document.getElementById('train-card-template');
+    const loadingEl = document.getElementById('trains-loading');
+    const errorEl = document.getElementById('trains-error');
+    const paginationEl = document.getElementById('trains-pagination');
+    const previousButton = document.getElementById('trains-previous');
+    const nextButton = document.getElementById('trains-next');
+    const pageStatus = document.getElementById('trains-page-status');
 
-  if (!listEl || !templateEl) {
-    return;
-  }
+    const searchInput = document.getElementById('trains-search');
+    const typeFilter = document.getElementById('trains-type-filter');
 
-  try {
-    const response = await fetch("/api/trains");
-    if (!response.ok) {
-      throw new Error(`Failed to load trains (${response.status})`);
+    if (!listEl || !templateEl) {
+        return;
     }
 
-    const payload = await response.json();
-    const trains = payload.trains || [];
-    const fragment = document.createDocumentFragment();
+    let currentPage = 1;
+    let totalPages = 1;
+    let searchTimer;
+    let latestRequest = 0;
 
-    trains.forEach((train) => {
-      const card = templateEl.content.cloneNode(true);
-      const imageEl = card.querySelector('[data-field="image"]');
+    const loadTrains = async (page) => {
+        const requestId = ++latestRequest;
 
-      imageEl.src = train.imageUrl;
-      imageEl.alt = train.imageAlt || `${train.name} train`;
+        if (loadingEl) {
+            loadingEl.hidden = false;
+            loadingEl.textContent = 'Loading trains...';
+        }
 
-      card.querySelector('[data-field="name"]').textContent = train.name;
-      card.querySelector('[data-field="operator"]').textContent =
-        train.operator;
-      card.querySelector('[data-field="type"]').textContent = train.type;
-      card.querySelector('[data-field="speed"]').textContent =
-        `${train.maxSpeedKmh} km/h`;
-      card.querySelector('[data-field="seats"]').textContent =
-        `${train.capacity} seats`;
-      card.querySelector('[data-field="power"]').textContent =
-        train.powerSource;
-      card.querySelector('[data-field="description"]').textContent =
-        train.description;
-      card.querySelector('[data-field="best-for"]').textContent = train.bestFor;
+        if (errorEl) {
+            errorEl.hidden = true;
+        }
 
-      fragment.appendChild(card);
+        if (paginationEl) {
+            paginationEl.hidden = true;
+        }
+
+        try {
+            const params = new URLSearchParams();
+            params.set('page', page);
+
+            const search = searchInput?.value.trim() || '';
+            const type = typeFilter?.value.trim() || '';
+
+            if (search) {
+                params.set('search', search);
+            }
+
+            if (type) {
+                params.set('type', type);
+            }
+
+            const response = await fetch(`/api/trains?${params.toString()}`);
+
+            if (!response.ok) {
+                throw new Error(`Failed to load trains (${response.status})`);
+            }
+
+            const payload = await response.json();
+
+            // Ignore an older request if a newer one has started.
+            if (requestId !== latestRequest) {
+                return;
+            }
+
+            const trains = payload.trains || [];
+            const pagination = payload.pagination;
+
+            currentPage = pagination?.currentPage ?? page;
+            totalPages = pagination?.totalPages ?? 1;
+
+            const fragment = document.createDocumentFragment();
+
+            trains.forEach((train) => {
+                const card = templateEl.content.cloneNode(true);
+                const imageEl = card.querySelector('[data-field="image"]');
+
+                imageEl.src = train.imageUrl || '';
+                imageEl.alt = train.imageAlt || `${train.name} train`;
+
+                card.querySelector('[data-field="name"]').textContent = train.name || '';
+                card.querySelector('[data-field="operator"]').textContent = train.operator || '';
+                card.querySelector('[data-field="type"]').textContent = train.type || '';
+                card.querySelector('[data-field="speed"]').textContent =
+                    `${train.maxSpeedKmh ?? ''} km/h`;
+                card.querySelector('[data-field="seats"]').textContent =
+                    `${train.capacity ?? ''} seats`;
+                card.querySelector('[data-field="power"]').textContent = train.powerSource || '';
+                card.querySelector('[data-field="description"]').textContent =
+                    train.description || '';
+                card.querySelector('[data-field="best-for"]').textContent = train.bestFor || '';
+
+                fragment.appendChild(card);
+            });
+
+            if (trains.length === 0) {
+                const emptyMessage = document.createElement('p');
+                emptyMessage.textContent = 'No trains match your search or filter.';
+                fragment.appendChild(emptyMessage);
+            }
+
+            listEl.replaceChildren(fragment);
+
+            if (pageStatus) {
+                pageStatus.textContent = `Page ${currentPage} of ${Math.max(totalPages, 1)}`;
+            }
+
+            if (previousButton) {
+                previousButton.disabled = currentPage <= 1;
+            }
+
+            if (nextButton) {
+                nextButton.disabled = currentPage >= totalPages;
+            }
+
+            if (paginationEl) {
+                paginationEl.hidden = totalPages <= 1;
+            }
+
+            if (loadingEl) {
+                loadingEl.hidden = true;
+            }
+        } catch (error) {
+            if (requestId !== latestRequest) {
+                return;
+            }
+
+            if (loadingEl) {
+                loadingEl.hidden = true;
+            }
+
+            if (errorEl) {
+                errorEl.hidden = false;
+                errorEl.textContent =
+                    'Unable to load trains right now. Please try again in a moment.';
+            }
+        }
+    };
+
+    previousButton?.addEventListener('click', () => {
+        if (currentPage > 1) {
+            loadTrains(currentPage - 1);
+        }
     });
 
-    listEl.replaceChildren(fragment);
-    if (loadingEl) {
-      loadingEl.hidden = true;
+    nextButton?.addEventListener('click', () => {
+        if (currentPage < totalPages) {
+            loadTrains(currentPage + 1);
+        }
+    });
+
+    // Search after the user pauses typing.
+    searchInput?.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+
+        searchTimer = setTimeout(() => {
+            loadTrains(1);
+        }, 300);
+    });
+
+    // Apply the selected train type immediately.
+    typeFilter?.addEventListener('change', () => {
+        clearTimeout(searchTimer);
+        loadTrains(1);
+    });
+
+    await loadTrains(currentPage);
+};
+
+const hookBookingsCatalog = async () => {
+    const listEl = document.getElementById('bookings-list');
+    const templateEl = document.getElementById('booking-card-template');
+
+    if (!listEl || !templateEl) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/bookings');
+
+        if (!response.ok) {
+            throw new Error(
+                `Failed to load bookings (${response.status})`
+            );
+        }
+
+        const bookings = await response.json();
+
+        const fragment = document.createDocumentFragment();
+
+        bookings.forEach((booking) => {
+            const card = templateEl.content.cloneNode(true);
+
+            card.querySelector('[data-field="booking-id"]')
+                .textContent = booking.id;
+
+            card.querySelector('[data-field="trip-id"]')
+                .textContent = `Trip: ${booking.tripId}`;
+
+            card.querySelector('[data-field="schedule-id"]')
+                .textContent = `Schedule: ${booking.scheduleId}`;
+
+            card.querySelector('[data-field="ticket-class"]')
+                .textContent = `Class: ${booking.ticketClass}`;
+
+            card.querySelector('[data-field="selected-day"]')
+                .textContent = `Date: ${booking.selectedDay}`;
+
+            card.querySelector('[data-field="passenger-count"]')
+                .textContent = `Passengers: ${booking.passengers.length}`;
+
+            fragment.appendChild(card);
+        });
+
+        listEl.replaceChildren(fragment);
+    } catch (error) {
+        console.error(error);
+    }
+};
+
+const hookDashboardBookings = async () => {
+    const listEl = document.getElementById('dashboard-bookings-list');
+
+    if (!listEl) {
+        return;
+    }   
+
+    try {
+        const response = await fetch('/api/bookings/me');
+        
+        if (!response.ok) {
+            throw new Error(`Failed to load user bookings (${response.status})`);
+        }
+
+        const bookings = await response.json();
+
+        if (bookings.length === 0) {
+            listEl.innerHTML = '<p>No bookings found.</p>';
+            return;
+        }
+
+        listEl.innerHTML = bookings.map(booking => `
+            <div class="booking-card">
+                <h3>${booking.id}</h3>
+                <p><strong>Trip:</strong> ${booking.tripId}</p>
+                <p><strong>Schedule:</strong> ${booking.scheduleId}</p>
+                <p><strong>Passengers:</strong> ${booking.passengers.length}</p>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error(error);
+        listEl.innerHTML = '<p>Unable to load your bookings at this time.</p>';
     }
   } catch (error) {
     if (loadingEl) {
@@ -266,9 +473,11 @@ const hookUsersManagement = async () => {
   await loadUsers(1);
 };
 
-document.addEventListener("DOMContentLoaded", () => {
-  hookRegionSorter();
-  hookSeasonSorter();
-  hookTrainsCatalog();
-  hookUsersManagement();
+document.addEventListener('DOMContentLoaded', () => {
+    hookRegionSorter();
+    hookSeasonSorter();
+    hookTrainsCatalog();
+    hookBookingsCatalog();
+    hookDashboardBookings();
+    hookUsersManagement();
 });
