@@ -4,6 +4,24 @@
     <h1>Trip Administration</h1>
     <p>Manage all trips in the Kizuna Rail network.</p>
 
+    <!-- Search and filter (Feature Set 5, W05 PR 2) -->
+    <form id="search-form" role="search" style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem;">
+        <label>Search name or description<br>
+            <input type="search" id="search-input" name="search" maxlength="100" placeholder="e.g. alpine">
+        </label>
+        <label>Region<br>
+            <select id="region-filter" name="region">
+                <option value="">All regions</option>
+                <option value="central">Central</option>
+                <option value="northern">Northern</option>
+                <option value="kansai">Kansai</option>
+                <option value="hokkaido">Hokkaido</option>
+            </select>
+        </label>
+        <button type="submit">Search</button>
+        <button type="button" id="clear-search">Clear</button>
+    </form>
+
     <div id="loading-message">Loading trips...</div>
     <div id="error-message" style="color: red;" hidden></div>
     <div id="status-message" style="color: green;" role="status" hidden></div>
@@ -91,6 +109,12 @@
         let stations = [];
         let schedules = [];
         let editingId = null;
+        const searchForm = document.getElementById('search-form');
+        const searchInput = document.getElementById('search-input');
+        const regionFilter = document.getElementById('region-filter');
+        const clearBtn = document.getElementById('clear-search');
+        let currentSearch = '';
+        let currentRegion = '';
         let currentPage = 1;
         let totalPages = 0;
         let totalItems = 0;
@@ -123,6 +147,8 @@
         // Load one page of trips from the paginated API.
         const loadTrips = async (page) => {
             const params = new URLSearchParams({ page, limit: PAGE_SIZE });
+            if (currentSearch) params.set('search', currentSearch);
+            if (currentRegion) params.set('region', currentRegion);
             const tripRes = await fetch(`/api/trips?${params}`);
             if (!tripRes.ok) throw new Error(await readError(tripRes, 'Failed to fetch trips'));
             const data = await tripRes.json();
@@ -135,6 +161,9 @@
         // Show "Page X of Y" and enable/disable Previous and Next.
         const renderPagination = () => {
             pager.hidden = totalItems === 0;
+            if (totalItems === 0 && (currentSearch || currentRegion)) {
+                showStatus('No trips match your search.');
+            }
             pageInfo.textContent = `Page ${currentPage} of ${totalPages} (${totalItems} trips)`;
             prevBtn.disabled = currentPage <= 1;
             nextBtn.disabled = currentPage >= totalPages;
@@ -157,6 +186,22 @@
 
         prevBtn.addEventListener('click', () => goToPage(currentPage - 1));
         nextBtn.addEventListener('click', () => goToPage(currentPage + 1));
+
+        // A new search always starts again from page 1.
+        searchForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            currentSearch = searchInput.value.trim();
+            currentRegion = regionFilter.value;
+            goToPage(1);
+        });
+
+        clearBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            regionFilter.value = '';
+            currentSearch = '';
+            currentRegion = '';
+            goToPage(1);
+        });
 
         // Re-render the table from the in-memory data (no page refresh).
         const renderTable = () => {

@@ -102,4 +102,38 @@ describe('Trip admin API', () => {
       expect(res.body.error).toBeTruthy();
     }
   });
+
+  it('GET / searches name and description case-insensitively', async () => {
+    const res = await request(guest).get('/api/trips?search=ALPINE').expect(200);
+    expect(res.body.totalItems).toBe(1);
+    expect(res.body.items[0].name).toBe('Alpine Panorama Express');
+    expect(res.body.search).toBe('ALPINE');
+  });
+
+  it('GET / filters by region and combines with search and pagination', async () => {
+    const kansai = await request(guest).get('/api/trips?region=kansai').expect(200);
+    expect(kansai.body.totalItems).toBe(2);
+    expect(kansai.body.items.every((t) => t.region === 'kansai')).toBe(true);
+
+    const paged = await request(guest).get('/api/trips?region=kansai&limit=1&page=2').expect(200);
+    expect(paged.body.items).toHaveLength(1);
+    expect(paged.body.totalPages).toBe(2);
+
+    const both = await request(guest).get('/api/trips?region=kansai&search=sagano').expect(200);
+    expect(both.body.items.map((t) => t.name)).toEqual(['Sagano Romantic Train']);
+  });
+
+  it('GET / returns an empty page when nothing matches', async () => {
+    const res = await request(guest).get('/api/trips?search=zzz-no-match').expect(200);
+    expect(res.body.items).toEqual([]);
+    expect(res.body.totalItems).toBe(0);
+    expect(res.body.totalPages).toBe(0);
+  });
+
+  it('GET / treats regex characters literally and rejects bad search input', async () => {
+    const res = await request(guest).get('/api/trips?search=.*').expect(200);
+    expect(res.body.totalItems).toBe(0);
+    await request(guest).get(`/api/trips?search=${'a'.repeat(101)}`).expect(400);
+    await request(guest).get('/api/trips?search=a&search=b').expect(400);
+  });
 });
