@@ -1,5 +1,6 @@
-import { Router } from 'express';
-import { getAllBookings, getMyBookings } from '../controllers/bookings.js';
+import { Router } from "express";
+import { getAllBookings, getMyBookings } from "../controllers/bookings.js";
+import { requireApiLogin } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -11,7 +12,7 @@ const router = Router();
  *     tags: [Bookings]
  *     responses:
  *       200:
- *         description: A list of bookings  
+ *         description: A list of bookings
  *         content:
  *           application/json:
  *             schema:
@@ -28,11 +29,11 @@ const router = Router();
  *                error:
  *                  type: string
  */
-router.get('/bookings', getAllBookings);
+router.get("/bookings", getAllBookings);
 
 /**
  * @openapi
- * /bookings/my:    
+ * /bookings/my:
  *  get:
  *   summary: Get bookings for the logged-in user
  *  tags: [Bookings]
@@ -64,6 +65,6 @@ router.get('/bookings', getAllBookings);
  * error:
  * type: string
  */
-router.get('/bookings/me', getMyBookings);
+router.get("/bookings/me", requireApiLogin, getMyBookings);
 
 export default router;
