@@ -25,6 +25,10 @@ app.use(express.static(Path.join(__dirname, "public")));
 app.set("view engine", "ejs");
 app.set("views", Path.join(__dirname, "src/views"));
 
+// Parse JSON and URL-encoded request bodies.
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
 // Swagger UI (NEW)
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
