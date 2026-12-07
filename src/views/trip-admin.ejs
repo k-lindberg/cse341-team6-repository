@@ -56,7 +56,7 @@
         <p><label>Name<br><input name="name" required style="width: 100%;"></label></p>
         <p><label>Description<br><textarea name="description" rows="3" required style="width: 100%;"></textarea></label></p>
         <p><label>Region<br><input name="region" required></label></p>
-        <p><label>Duration<br><input name="duration" required></label></p>
+        <p><label>Duration<br><input name="duration" required pattern="\d+(\.\d+)? [Hh]ours?" title="A positive number of hours, e.g. 2 hours or 1.5 hours" placeholder="2 hours"></label></p>
         <p><label>Distance (km)<br><input name="distance" type="number" min="1" required></label></p>
         <p><label>Start station<br><select name="startStation" id="start-station" required></select></label></p>
         <p><label>End station<br><select name="endStation" id="end-station" required></select></label></p>

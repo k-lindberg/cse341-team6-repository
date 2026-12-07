@@ -43,13 +43,37 @@ describe('Trip admin API', () => {
       .expect(400);
   });
 
-  it('PUT reassigns schedules to the trip', async () => {
+  it('PUT reassigns schedules and unassigns deselected ones (tripId: null)', async () => {
+    // Seed: schedules 1 and 2 belong to alpine-panorama, 3 to coastal-breeze.
     await request(admin).put('/api/trips/alpine-panorama').send({ scheduleIds: [1, 3] }).expect(200);
     const schedules = await getDb().collection('schedules').find({ id: { $in: [1, 2, 3] } }).toArray();
     const byId = Object.fromEntries(schedules.map((s) => [s.id, s.tripId]));
     expect(byId[1]).toBe('alpine-panorama');
     expect(byId[3]).toBe('alpine-panorama');
     expect(byId[2]).toBeNull();
+  });
+
+  it('PUT rejects a duration that is not a positive number of hours with 400', async () => {
+    for (const duration of ['abc', '-5', '0 hours', '5', 'hours', '2 days']) {
+      const res = await request(admin)
+        .put('/api/trips/alpine-panorama')
+        .send({ duration })
+        .expect(400);
+      expect(res.body.error).toContain('duration');
+    }
+
+    const trip = await getDb().collection('trips').findOne({ id: 'alpine-panorama' });
+    expect(trip.duration).not.toBe('abc');
+  });
+
+  it('PUT accepts durations in the "<number> hours" format', async () => {
+    for (const duration of ['2 hours', '1.5 hours', '1 hour']) {
+      const res = await request(admin)
+        .put('/api/trips/alpine-panorama')
+        .send({ duration })
+        .expect(200);
+      expect(res.body.trip.duration).toBe(duration);
+    }
   });
 
   it('PUT returns 404 for a missing trip', async () => {
