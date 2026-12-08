@@ -71,7 +71,7 @@
 
   /api/trips:
     get:
-      summary: Get a paginated list of trips
+      summary: Get a paginated, searchable list of trips
       description: >
         Returns trips sorted by name in ascending order, one page at a time.
         Used by the Trip Admin page (/admin/trips). The response shape matches
@@ -94,10 +94,28 @@
             minimum: 1
             maximum: 100
             default: 10
+        - name: search
+          in: query
+          required: false
+          description: >
+            Case-insensitive partial match on trip name or description.
+            Special characters are matched literally. Max 100 characters.
+          schema:
+            type: string
+            maxLength: 100
+            example: alpine
+        - name: region
+          in: query
+          required: false
+          description: Case-insensitive exact match on trip region.
+          schema:
+            type: string
+            example: kansai
       responses:
         '200':
           description: >
-            Successfully retrieved a page of trips. A page past the end returns
+            Successfully retrieved a page of trips. When search or region is
+            given, items and totals include only matching trips. A page past the end returns
             an empty items array with the same metadata.
           content:
             application/json:

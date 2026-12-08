@@ -33,11 +33,52 @@ function readPositiveInt(raw, name, fallback, max) {
   return { value };
 }
 
+const MAX_SEARCH_LENGTH = 100;
+
+/** Escape regex special characters so user text is matched literally. */
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
- * GET /api/trips?page=1&limit=10
+ * Read an optional text filter from the query string.
+ * Returns { value } (trimmed, or undefined when missing/blank)
+ * or { error } so the controller can send a 400.
+ */
+function readText(raw, name) {
+  if (raw === undefined) return { value: undefined };
+  // ?search=a&search=b arrives as an array, which we do not support.
+  if (typeof raw !== "string") return { error: `${name} must be a single value` };
+  const value = raw.trim();
+  if (value.length > MAX_SEARCH_LENGTH) {
+    return { error: `${name} must be ${MAX_SEARCH_LENGTH} characters or fewer` };
+  }
+  return { value: value || undefined };
+}
+
+/**
+ * Build the MongoDB filter for the trip list.
+ * - search: case-insensitive partial match on name or description
+ * - region: case-insensitive exact match on region
+ */
+function buildTripFilter(search, region) {
+  const filter = {};
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), "i");
+    filter.$or = [{ name: pattern }, { description: pattern }];
+  }
+  if (region) {
+    filter.region = new RegExp(`^${escapeRegex(region)}$`, "i");
+  }
+  return filter;
+}
+
+/**
+ * GET /api/trips?page=1&limit=10&search=alpine&region=central
  * Returns one page of trips plus pagination metadata. The response shape
  * matches the Feature Set 1 trip list ({ items, page, pageSize, totalItems,
  * totalPages }) so both pages can share the same API.
+ * search and region are optional; totals count only the matching trips.
  */
 export async function listTrips(req, res) {
   try {
@@ -47,7 +88,13 @@ export async function listTrips(req, res) {
     const limit = readPositiveInt(req.query.limit, "limit", DEFAULT_LIMIT, MAX_LIMIT);
     if (limit.error) return res.status(400).json({ error: limit.error });
 
-    const filter = {};
+    const search = readText(req.query.search, "search");
+    if (search.error) return res.status(400).json({ error: search.error });
+
+    const region = readText(req.query.region, "region");
+    if (region.error) return res.status(400).json({ error: region.error });
+
+    const filter = buildTripFilter(search.value, region.value);
     const [items, totalItems] = await Promise.all([
       getTripsPage(filter, page.value, limit.value),
       countTrips(filter),
@@ -59,6 +106,8 @@ export async function listTrips(req, res) {
       pageSize: limit.value,
       totalItems,
       totalPages: Math.ceil(totalItems / limit.value),
+      search: search.value || "",
+      region: region.value || "",
     });
   } catch (error) {
     console.error("Error fetching trips:", error);
