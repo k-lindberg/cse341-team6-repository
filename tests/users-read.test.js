@@ -1,64 +1,28 @@
-import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import app from '../app.js';
-import User from '../src/models/schemas/user.js';
-import Role from '../src/models/schemas/role.js';
+import {
+  PRIVATE_USER_FIELDS,
+  createTestUsers,
+  getTestPasswordHash,
+  signIn
+} from './helpers/auth.js';
 
-// Test accounts. Each test starts with exactly these three users.
-const PASSWORD = 'Test-password-123';
-const ACCOUNTS = {
-  admin: { displayName: 'Ada Admin', username: 'ada', email: 'ada@example.com', role: 'admin' },
-  sam: { displayName: 'Sam Customer', username: 'sam', email: 'sam@example.com', role: 'customer' },
-  kim: { displayName: 'Kim Customer', username: 'kim', email: 'kim@example.com', role: 'customer' }
-};
-
+let ids = {};
 let passwordHash;
-const ids = {};
-
-// Hash once with a low cost so the tests stay fast.
-beforeAll(async () => {
-  passwordHash = await bcrypt.hash(PASSWORD, 4);
-});
 
 // Reset users before every test so no test depends on another.
 beforeEach(async () => {
-  await User.deleteMany({});
-  for (const [key, account] of Object.entries(ACCOUNTS)) {
-    const role = await Role.findOneAndUpdate(
-      { name: account.role },
-      { name: account.role },
-      { upsert: true, returnDocument: 'after' }
-    );
-    const user = await User.create({
-      displayName: account.displayName,
-      username: account.username,
-      email: account.email,
-      passwordHash,
-      role: role._id
-    });
-    ids[key] = user._id.toString();
-  }
+  ids = await createTestUsers();
+  passwordHash = await getTestPasswordHash();
 });
-
-// Sign in through the real /login route and keep the session cookie.
-const signIn = async (key) => {
-  const agent = request.agent(app);
-  await agent
-    .post('/login')
-    .type('form')
-    .send({ identifier: ACCOUNTS[key].username, password: PASSWORD })
-    .expect(302);
-  return agent;
-};
 
 // Fields that must never appear in an API response.
 const expectNoPrivateFields = (user) => {
-  expect(user).not.toHaveProperty('passwordHash');
-  expect(user).not.toHaveProperty('password');
-  expect(user).not.toHaveProperty('_id');
-  expect(user).not.toHaveProperty('__v');
+  for (const field of PRIVATE_USER_FIELDS) {
+    expect(user).not.toHaveProperty(field);
+  }
 };
 
 describe('GET /users/api (list users)', () => {
