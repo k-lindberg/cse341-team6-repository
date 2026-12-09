@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { getAllTripsApi, getTripByIdApi } from "../controllers/trips.js";
 import { getAllBookings, getMyBookings } from '../controllers/bookings.js';
-import { getAllStationsApi, getStationByIdApi } from '../controllers/stations.js';
+import { getAllStationsApi, getStationByIdApi, getTripStationsApi } from '../controllers/stations.js';
 
 
 const router = Router();
@@ -171,5 +171,27 @@ router.get('/stations', getAllStationsApi);
  *         description: Unable to retrieve station
  */
 router.get('/stations/:id', getStationByIdApi);
+
+/**
+ * @openapi
+ * /api/trips/{id}/stations:
+ *   get:
+ *     summary: Get the origin and destination stations for a trip
+ *     tags: [Stations]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: The trip id with its start and end station records
+ *       404:
+ *         description: Trip not found
+ *       500:
+ *         description: Unable to retrieve trip stations
+ */
+router.get('/trips/:id/stations', getTripStationsApi);
 
 export default router;
