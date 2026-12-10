@@ -25,6 +25,9 @@ app.use(express.static(Path.join(__dirname, "public")));
 app.set("view engine", "ejs");
 app.set("views", Path.join(__dirname, "src/views"));
 
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
 // Swagger UI (NEW)
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
