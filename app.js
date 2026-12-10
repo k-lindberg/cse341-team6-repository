@@ -13,7 +13,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = Path.dirname(__filename);
 
 const app = express();
-ss;
 
 // Add version info to res.locals for access in templates.
 app.use((req, res, next) => {
