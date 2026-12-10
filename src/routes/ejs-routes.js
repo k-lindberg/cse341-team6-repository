@@ -3,6 +3,7 @@ import { Router } from "express";
 import { listTripsPage, tripDetailsPage } from "../controllers/trips.js";
 import railTripsRouter from "./trips.js"; // <-- Import the trips router (adjust path if needed)
 import { bookingsAdminPage } from '../controllers/bookings.js';
+import { requirePageLogin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.get("/trips/:id", tripDetailsPage);
  *   schema:
  *    type: string
  */
-router.get('/bookings-admin', bookingsAdminPage);
+// KEEP the requirePageLogin from your branch!
+router.get('/bookings-admin', requirePageLogin, bookingsAdminPage);
 
 export default router;

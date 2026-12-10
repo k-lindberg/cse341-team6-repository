@@ -198,53 +198,173 @@ const hookTrainsCatalog = async () => {
 
 const hookBookingsCatalog = async () => {
     const listEl = document.getElementById('bookings-list');
-    const templateEl = document.getElementById('booking-card-template');
+    const messageEl = document.getElementById('bookings-message');
+    const cardTemplate = document.getElementById('booking-card-template');
+    const editTemplate = document.getElementById('booking-edit-template');
+    const paginationEl = document.getElementById('bookings-pagination');
+    const previousButton = document.getElementById('bookings-previous');
+    const nextButton = document.getElementById('bookings-next');
+    const pageStatus = document.getElementById('bookings-page-status');
 
-    if (!listEl || !templateEl) {
+    if (!listEl || !cardTemplate || !editTemplate) {
         return;
     }
 
-    try {
-        const response = await fetch('/api/bookings');
+    let bookingsById = new Map();
+    let currentPage = 1;
+    let totalPages = 1;
 
-        if (!response.ok) {
-            throw new Error(
-                `Failed to load bookings (${response.status})`
-            );
+    const showMessage = (text) => {
+        if (messageEl) messageEl.textContent = text;
+    };
+
+    // Read the JSON error from a failed response, or return a fallback message.
+    const readError = async (response, fallback) => {
+        try {
+            const data = await response.json();
+            return data.error || fallback;
+        } catch {
+            return fallback;
         }
+    };
 
-        const bookings = await response.json();
-
+    const renderBookings = () => {
         const fragment = document.createDocumentFragment();
 
-        bookings.forEach((booking) => {
-            const card = templateEl.content.cloneNode(true);
+        if (bookingsById.size === 0) {
+            const empty = document.createElement('p');
+            empty.textContent = 'No bookings found.';
+            fragment.appendChild(empty);
+        }
 
-            card.querySelector('[data-field="booking-id"]')
-                .textContent = booking.id;
-
-            card.querySelector('[data-field="trip-id"]')
-                .textContent = `Trip: ${booking.tripId}`;
-
-            card.querySelector('[data-field="schedule-id"]')
-                .textContent = `Schedule: ${booking.scheduleId}`;
-
-            card.querySelector('[data-field="ticket-class"]')
-                .textContent = `Class: ${booking.ticketClass}`;
-
-            card.querySelector('[data-field="selected-day"]')
-                .textContent = `Date: ${booking.selectedDay}`;
-
-            card.querySelector('[data-field="passenger-count"]')
-                .textContent = `Passengers: ${booking.passengers.length}`;
-
+        for (const booking of bookingsById.values()) {
+            const card = cardTemplate.content.cloneNode(true);
+            card.querySelector('[data-booking-id]').dataset.bookingId = booking.id;
+            card.querySelector('[data-field="booking-id"]').textContent = booking.id;
+            card.querySelector('[data-field="trip-id"]').textContent = `Trip: ${booking.tripId}`;
+            card.querySelector('[data-field="schedule-id"]').textContent = `Schedule: ${booking.scheduleId}`;
+            card.querySelector('[data-field="ticket-class"]').textContent = `Class: ${booking.ticketClass}`;
+            card.querySelector('[data-field="selected-day"]').textContent = `Day: ${booking.selectedDay}`;
+            card.querySelector('[data-field="passenger-count"]').textContent =
+                `Passengers: ${booking.passengers?.length ?? 0}`;
             fragment.appendChild(card);
-        });
+        }
 
         listEl.replaceChildren(fragment);
-    } catch (error) {
-        console.error(error);
-    }
+    };
+
+    const updatePagination = () => {
+        if (pageStatus) pageStatus.textContent = `Page ${currentPage} of ${Math.max(totalPages, 1)}`;
+        if (previousButton) previousButton.disabled = currentPage <= 1;
+        if (nextButton) nextButton.disabled = currentPage >= totalPages;
+        if (paginationEl) paginationEl.hidden = totalPages <= 1;
+    };
+
+    const loadBookings = async (page) => {
+        const response = await fetch(`/api/bookings?page=${page}`);
+
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return;
+        }
+        if (!response.ok) {
+            throw new Error(`Failed to load bookings (${response.status})`);
+        }
+
+        const payload = await response.json();
+        currentPage = payload.page;
+        totalPages = payload.totalPages;
+        bookingsById = new Map(payload.items.map((booking) => [booking.id, booking]));
+        renderBookings();
+        updatePagination();
+    };
+
+    // Load a page and show a friendly message if it fails.
+    const goToPage = async (page) => {
+        try {
+            showMessage('');
+            await loadBookings(page);
+        } catch (error) {
+            console.error(error);
+            showMessage('Unable to load bookings right now. Please try again.');
+        }
+    };
+
+    const saveBooking = async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const body = Object.fromEntries(new FormData(form));
+
+        const response = await fetch(`/api/bookings/${encodeURIComponent(form.dataset.bookingId)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+
+        if (!response.ok) {
+            showMessage(await readError(response, 'The booking could not be updated.'));
+            return;
+        }
+
+        const updated = await response.json();
+        bookingsById.set(updated.id, updated);
+        renderBookings();
+        showMessage(`Booking ${updated.id} was updated.`);
+    };
+
+    const showEditor = (card, booking) => {
+        const editor = editTemplate.content.cloneNode(true);
+        const form = editor.querySelector('form');
+        form.dataset.bookingId = booking.id;
+        form.querySelector('[data-field="booking-id"]').textContent = `Edit ${booking.id}`;
+        form.elements.ticketClass.value = booking.ticketClass?.toLowerCase();
+        form.elements.selectedDay.value = booking.selectedDay?.toLowerCase();
+        form.addEventListener('submit', saveBooking);
+        card.replaceWith(editor);
+        form.elements.ticketClass.focus();
+    };
+
+    const deleteBooking = async (booking) => {
+        if (!window.confirm(`Delete booking ${booking.id}?`)) return;
+
+        const response = await fetch(`/api/bookings/${encodeURIComponent(booking.id)}`, {
+            method: 'DELETE'
+        });
+
+        if (!response.ok) {
+            showMessage(await readError(response, 'The booking could not be deleted.'));
+            return;
+        }
+
+        // If this was the last booking on the page, go back one page.
+        const pageToLoad = bookingsById.size === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+        await goToPage(pageToLoad);
+        showMessage(`Booking ${booking.id} was deleted.`);
+    };
+
+    // One listener for every button in the list (event delegation).
+    listEl.addEventListener('click', async (event) => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+
+        const card = button.closest('[data-booking-id]');
+        const booking = bookingsById.get(card?.dataset.bookingId);
+
+        if (button.dataset.action === 'cancel') renderBookings();
+        if (!booking) return;
+        if (button.dataset.action === 'edit') showEditor(card, booking);
+        if (button.dataset.action === 'delete') await deleteBooking(booking);
+    });
+
+    previousButton?.addEventListener('click', () => {
+        if (currentPage > 1) goToPage(currentPage - 1);
+    });
+
+    nextButton?.addEventListener('click', () => {
+        if (currentPage < totalPages) goToPage(currentPage + 1);
+    });
+
+    await goToPage(1);
 };
 
 const hookDashboardBookings = async () => {
